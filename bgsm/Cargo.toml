@@ -10,3 +10,7 @@ keywords = ["bgsm", "bethesda", "material", "fallout"]
 nom-derive = "0.10.1"
 
 project-wormhole-shared = { path = "../shared", version = "0.1.0"  }
+
+[dev-dependencies]
+project-wormhole-test-support = { path = "../test-support" }
+project-wormhole-ba2 = { path = "../ba2" }

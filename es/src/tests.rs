@@ -8,6 +8,7 @@ use std::{
 };
 
 use comfy_table::presets::UTF8_FULL;
+use project_wormhole_test_support::game_files::{fnv_data, fo4_data};
 use nom_derive::{Parse, nom::multi::many0};
 
 use std::any::Any;
@@ -29,14 +30,7 @@ use crate::{
 // Test Parameters
 // ===================================================================================================
 
-const FO4_ESM_PATH: &str =
-    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout 4\\Data\\Fallout4.esm";
-const FO4_DATA_DIR: &str = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout 4\\Data";
-
-const FNV_ESM_PATH: &str =
-    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout New Vegas\\Data\\FalloutNV.esm";
-const FNV_DATA_DIR: &str =
-    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout New Vegas\\Data";
+const FO4_ESM: &str = "Fallout4.esm";
 
 const DUMP_TARGET: &str = "ccBGSFO4110-WS_Enclave.esl";
 
@@ -45,18 +39,20 @@ const DUMP_TARGET: &str = "ccBGSFO4110-WS_Enclave.esl";
 // ===================================================================================================
 
 #[test]
-#[ignore]
+#[ignore = "reads game files, see README"]
 fn test_all() {
-    test_es_dir(FO4_DATA_DIR);
-    test_es_dir(FNV_DATA_DIR);
+    for dir in [fo4_data(), fnv_data()].into_iter().flatten() {
+        test_es_dir(dir.to_str().unwrap());
+    }
 }
 
 // ===================================================================================================
 
 #[test]
-#[ignore]
+#[ignore = "reads game files, see README"]
 fn dump_main() {
-    let file = std::fs::read(FO4_ESM_PATH).unwrap();
+    let Some(dir) = fo4_data() else { return };
+    let file = std::fs::read(dir.join(FO4_ESM)).unwrap();
     let esm = ESRaw::parse_as_objects(&file, 1).unwrap().1;
 
     for o in &esm.objects {
@@ -110,9 +106,10 @@ fn dump_main() {
 // ===================================================================================================
 
 #[test]
-#[ignore]
+#[ignore = "reads game files, see README"]
 fn test_esm_full() {
-    let data = std::fs::read(FO4_ESM_PATH).unwrap();
+    let Some(dir) = fo4_data() else { return };
+    let data = std::fs::read(dir.join(FO4_ESM)).unwrap();
     let esm = ESFull::parse_mt(&data).unwrap().1;
 }
 
@@ -121,7 +118,8 @@ fn test_esm_full() {
 #[cfg(feature = "speedy")]
 #[test]
 fn test_speedy() {
-    let data = std::fs::read(FO4_ESM_PATH).unwrap();
+    let Some(dir) = fo4_data() else { return };
+    let data = std::fs::read(dir.join(FO4_ESM)).unwrap();
     let header = ESObject::read_from_buffer(&data).unwrap();
 }
 
@@ -135,8 +133,10 @@ fn test_speedy() {}
 // ===================================================================================================
 
 #[test]
+#[ignore = "reads game files, see README"]
 fn test_es_object() {
-    let data = std::fs::read(FO4_ESM_PATH).unwrap();
+    let Some(dir) = fo4_data() else { return };
+    let data = std::fs::read(dir.join(FO4_ESM)).unwrap();
     let start = std::time::Instant::now();
     let (i, header) = many0(parse_es_object)(&data).unwrap();
     let elapsed = start.elapsed();

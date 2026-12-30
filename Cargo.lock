@@ -2275,6 +2275,7 @@ dependencies = [
  "comfy-table",
  "project-wormhole-es",
  "project-wormhole-shared",
+ "project-wormhole-test-support",
 ]
 
 [[package]]
@@ -5590,6 +5591,7 @@ dependencies = [
  "log",
  "nom-derive",
  "project-wormhole-shared",
+ "project-wormhole-test-support",
  "serde",
  "serde_json",
 ]
@@ -5599,7 +5601,9 @@ name = "project-wormhole-bgsm"
 version = "0.1.0"
 dependencies = [
  "nom-derive",
+ "project-wormhole-ba2",
  "project-wormhole-shared",
+ "project-wormhole-test-support",
 ]
 
 [[package]]
@@ -5614,6 +5618,7 @@ dependencies = [
  "nom-derive",
  "project-wormhole-proc",
  "project-wormhole-shared",
+ "project-wormhole-test-support",
  "rayon",
  "serde",
  "serde_json",
@@ -5633,6 +5638,7 @@ dependencies = [
  "project-wormhole-ba2",
  "project-wormhole-es",
  "project-wormhole-shared",
+ "project-wormhole-test-support",
  "serde",
  "serde_json",
  "simplelog",
@@ -5659,6 +5665,13 @@ dependencies = [
  "serde",
  "speedy",
  "zerocopy",
+]
+
+[[package]]
+name = "project-wormhole-test-support"
+version = "0.1.0"
+dependencies = [
+ "flate2",
 ]
 
 [[package]]

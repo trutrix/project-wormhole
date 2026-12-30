@@ -55,6 +55,18 @@
   - May be easier to export libs to different langs
   - Tauri is the frontrunner for rust but requires an enormous amount of effort to get the features I want
 
+# Testing
+- `cargo test` needs no game files. It uses tiny plugins, archives, meshes and materials built in code
+- Tests that read real files are ignored by default. They use your own install, and are skipped if the variable for that game is not set
+  - `WORMHOLE_FO4_DATA` - Fallout 4 `Data` folder
+  - `WORMHOLE_FNV_DATA` - Fallout: New Vegas `Data` folder
+- To run them in PowerShell:
+
+```powershell
+$env:WORMHOLE_FO4_DATA = "C:\Program Files (x86)\Steam\steamapps\common\Fallout 4\Data"
+cargo test --no-fail-fast -- --ignored --nocapture
+```
+
 # Sources
 - Fallout 4 & Creation Kit
 - [FO4Edit](https://tes5edit.github.io/) - Best tool there is

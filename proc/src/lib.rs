@@ -16,10 +16,10 @@ mod versioned_consts;
 // }
 
 
-/// ```rust
-/// use proc::define_record2;
+/// ```text
+/// use project_wormhole_proc::define_record2;
 /// 
-/// define_record3! {
+/// define_record2! {
 ///     b"TEST", // FourCC identifier
 ///     TestRecord, // Record Struct name
 ///     [

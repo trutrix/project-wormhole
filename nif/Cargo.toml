@@ -23,3 +23,7 @@ project-wormhole-ba2 = { path = "../ba2", version = "0.1.0"  }
 project-wormhole-shared = { path = "../shared", version = "0.1.0"  }
 zerocopy = "0.8.31"
 bytemuck = "1.24.0"
+
+
+[dev-dependencies]
+project-wormhole-test-support = { path = "../test-support" }

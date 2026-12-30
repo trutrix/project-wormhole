@@ -3,15 +3,18 @@ use std::{path::PathBuf, str::FromStr};
 
 use project_wormhole_shared::structs::fourcc::FourCC;
 
+use project_wormhole_test_support::game_files::fo4_data;
+
 use super::dev::*;
 
 #[test]
-#[ignore = "Long test, only run when needed"]
+#[ignore = "reads game files, see README"]
 pub fn test_general_archive() {
-    let path = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout 4\\Data\\Fallout4 - Meshes.ba2";
+    let Some(dir) = fo4_data() else { return };
+    let path = dir.join("Fallout4 - Meshes.ba2");
 
     let start = std::time::Instant::now();
-    let mut ba2 = BA2Archive::open(path).unwrap();
+    let mut ba2 = BA2Archive::open(path.to_str().unwrap()).unwrap();
     println!("Opened BA2 in {:?}", start.elapsed());
 
     let start = std::time::Instant::now();
@@ -25,14 +28,16 @@ pub fn test_general_archive() {
 
 
 #[test]
-#[ignore = "Long test, only run when needed"]
+#[ignore = "reads game files, see README"]
 fn test_texture_archive() {
     use std::io::Write;
-    let path: &str = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout 4\\Data\\Fallout4 - Textures4.ba2";
-    let mut ba2 = BA2Archive::open(path).unwrap();
+    let Some(dir) = fo4_data() else { return };
+    let path = dir.join("Fallout4 - Textures4.ba2");
+    let mut ba2 = BA2Archive::open(path.to_str().unwrap()).unwrap();
     println!("{:?}", ba2);
 
     let img = ba2.read_file(&"Textures\\Actors\\Alien\\Alien_01_D.DDS").unwrap();
+    std::fs::create_dir_all("out").unwrap();
     std::fs::File::create(&"out/Alien_01_D.DDS".to_lowercase()).unwrap().write_all(&img).unwrap();
 
     let all_files = ba2.read_all_files();
@@ -43,12 +48,13 @@ fn test_texture_archive() {
 }
 
 #[test]
+#[ignore = "reads game files, see README"]
 fn test_archive_dir() {
     use std::io::Write;
-    let path = PathBuf::from_str("C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout 4\\Data").unwrap();
+    let Some(dir) = fo4_data() else { return };
 
     let start = std::time::Instant::now();
-    let ba2 = BA2ArchiveGroup::open_all(path).unwrap();
+    let ba2 = BA2ArchiveGroup::open_all(dir).unwrap();
     println!("Opened all BA2 in {:?}", start.elapsed());
     for a in ba2.archives {
         println!("File Count: {}", a.files.len());
@@ -56,7 +62,6 @@ fn test_archive_dir() {
 }
 
 #[test]
-#[ignore]
 fn test_header_serialization() {
     let header = crate::header::BA2Header {
         id: FourCC(*b"BTDX"),

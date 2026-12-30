@@ -22,3 +22,6 @@ speedy = { version = "0.8.7", optional = true }
 
 [features]
 no_unsafe = []
+
+[dev-dependencies]
+project-wormhole-test-support = { path = "../test-support" }

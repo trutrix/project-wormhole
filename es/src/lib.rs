@@ -6,6 +6,7 @@ pub mod structs;
 pub mod es;
 pub mod consts;
 pub mod groups;
+#[cfg(test)]
 mod tests;
 
 pub use nom_derive::Parse;

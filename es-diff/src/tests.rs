@@ -1,19 +1,18 @@
-#![allow(unused)]
+use project_wormhole_es::es::{mapped::MappedESM, raw::ESRaw};
+use project_wormhole_test_support::game_files::fo4_data;
 
-use project_wormhole_es::es::raw::ESRaw;
-
-const FO4_MASTER: &str = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout 4\\Data\\Fallout4.esm";
-
-
-
+/// A file compared with itself has no changes.
 #[test]
+#[ignore = "reads game files, see README"]
 fn test_same() {
+    let Some(dir) = fo4_data() else { return };
+    let file = std::fs::read(dir.join("Fallout4.esm")).unwrap();
 
-    let mut file = std::fs::read(FO4_MASTER).unwrap();
+    let esm1 = MappedESM::from(ESRaw::parse_as_objects(&file, 2).unwrap().1);
+    let esm2 = MappedESM::from(ESRaw::parse_as_objects(&file, 2).unwrap().1);
+    let (updated, unchanged, added) = esm1.diff(&esm2);
 
-    let esm1 = ESRaw::parse_as_objects(&mut file, 2).unwrap().1;
-    let esm2 = ESRaw::parse_as_objects(&mut file, 2).unwrap().1;
-    
-
-
+    assert!(updated.is_empty());
+    assert!(added.is_empty());
+    assert_eq!(unchanged.len(), esm1.map.len());
 }

@@ -1,3 +1,4 @@
+#[cfg(test)]
 mod test;
 use nom_derive::{NomLE, Parse, nom::{error::{Error, ErrorKind}, number::complete::*}};
 use nom_derive::nom;
