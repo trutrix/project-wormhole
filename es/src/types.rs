@@ -9,5 +9,4 @@ pub type RecordProperty = (FormId, f32);
 
 
 
-pub type Condition = u8;
-pub type ConditionParameter = u8;
+pub type Condition = ConditionData;

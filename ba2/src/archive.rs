@@ -2,11 +2,33 @@ use std::path::PathBuf;
 
 use serde::ser::SerializeStruct;
 
-use crate::header::BA2Header;
+use crate::header::{BA2Header, BASE_HEADER_SIZE};
 
 use super::dev::*;
 
 
+
+fn invalid_data(message: &str) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, message)
+}
+
+/// Read one block of data, and decompress it if it is packed
+fn read_block(file: &mut File, offset: u64, packed_size: u32, unpacked_size: u32, lz4: bool) -> Result<Vec<u8>, std::io::Error> {
+    let stored_size = if packed_size > 0 { packed_size } else { unpacked_size };
+    let mut raw = vec![0u8; stored_size as usize];
+    file.seek(SeekFrom::Start(offset))?;
+    file.read_exact(&mut raw)?;
+
+    if packed_size == 0 {
+        Ok(raw)
+    } else if lz4 {
+        lz4_flex::block::decompress(&raw, unpacked_size as usize).map_err(|e| invalid_data(&e.to_string()))
+    } else {
+        let mut data = vec![0u8; unpacked_size as usize];
+        flate2::read::ZlibDecoder::new(raw.as_slice()).read_exact(&mut data)?;
+        Ok(data)
+    }
+}
 
 pub struct BA2Archive {
     pub header: BA2Header,
@@ -21,11 +43,16 @@ impl BA2Archive {
         let mut file_handle = File::open(path)?;
 
         // Read header
-        let mut buf = [0u8; 24];
-        file_handle.read_exact(&mut buf)?;
+        let mut header_buf = vec![0u8; BASE_HEADER_SIZE];
+        file_handle.read_exact(&mut header_buf)?;
+
+        // Some versions have a longer header
+        let version = u32::from_le_bytes(header_buf[4..8].try_into().unwrap());
+        header_buf.resize(BA2Header::size_for_version(version), 0);
+        file_handle.read_exact(&mut header_buf[BASE_HEADER_SIZE..])?;
 
         // Parse header
-        let (_, header) = BA2Header::parse(&buf).unwrap();
+        let (_, header) = BA2Header::parse(&header_buf).map_err(|_| invalid_data("Not a BA2 archive"))?;
 
         // Initialize file map
         let mut files = BTreeMap::new();
@@ -34,14 +61,14 @@ impl BA2Archive {
         let mut names = get_file_names(&mut file_handle, header.name_table_offset)?;
 
         // Seek to start of file entries
-        file_handle.seek(SeekFrom::Start(24))?;
+        file_handle.seek(SeekFrom::Start(header.size() as u64))?;
 
         // Change behavior based on archive type
         if header.is_general_archive() {
 
             // General archives have a name table and a list of file entries, no nested structure
             // Create buffer for file entries (36 bytes each)
-            let mut buf = vec![0u8; (header.file_count*36) as usize];
+            let mut buf = vec![0u8; header.file_count as usize * 36];
 
             // Read file entries into buffer
             file_handle.read_exact(&mut buf)?;
@@ -65,6 +92,7 @@ impl BA2Archive {
             
 
             // Create buffer for texture entries (24 bytes each)
+            let mut buf = [0u8; 24];
             let mut entries = Vec::new();
 
             // Read texture entries into buffer
@@ -83,25 +111,30 @@ impl BA2Archive {
                 file_handle.read_exact(&mut chunk_buf)?;
                 
                 // Parse chunks
-                let (_, chunks) = count(TextureChunk::parse, entry.num_chunks as usize)(&mut chunk_buf).unwrap();
+                let (_, chunks) = count(TextureChunk::parse, entry.num_chunks as usize)(chunk_buf.as_slice())
+                    .map_err(|_| invalid_data("Invalid texture chunks"))?;
 
                 // Store entry and chunks
                 entries.push((entry, chunks));
 
             }
 
-                // Combine iterator of names and entries into a single iterator
-            for (name, entry) in names.iter().zip(entries.iter()) {
+            if names.len() != entries.len() {
+                return Err(invalid_data("Name table and entry count mismatch"));
+            }
 
-                // Get the chunk with the highest mip level
-                let max_lod = entry.1[0];
+            for (name, (texture, chunks)) in names.iter().zip(entries) {
+                // The first chunk has the largest mip level
+                let Some(first) = chunks.first().copied() else {
+                    return Err(invalid_data("Texture without chunks"));
+                };
 
-                // Create file map from names and entries
                 files.insert(normalize_esm_path(name), BA2Entry {
-                    packed_size: max_lod.packed_size,
-                    unpacked_size: max_lod.unpacked_size,
-                    offset: max_lod.offset,
-                    texture: Some(entry.0.clone())
+                    packed_size: first.packed_size,
+                    unpacked_size: first.unpacked_size,
+                    offset: first.offset,
+                    texture: Some(texture),
+                    chunks
                 });
             }
         } else {
@@ -119,30 +152,18 @@ impl BA2Archive {
         // Get file entry
         let entry = self.files.get(name.as_str()).ok_or(std::io::Error::new(std::io::ErrorKind::NotFound, "File not found"))?;
         
-        // Create buffer for file, size depends on if it's packed or not
-        let mut raw_buf = if entry.packed_size > 0 {
-            vec![0u8; entry.packed_size as usize]
+        let lz4 = self.header.uses_lz4();
+
+        let real_buf = if entry.chunks.is_empty() {
+            read_block(&mut self.file_handle, entry.offset, entry.packed_size, entry.unpacked_size, lz4)?
         } else {
-            vec![0u8; entry.unpacked_size as usize]
+            // The mip levels of a texture are spread over its chunks, from large to small
+            let mut data = Vec::new();
+            for chunk in &entry.chunks {
+                data.extend(read_block(&mut self.file_handle, chunk.offset, chunk.packed_size, chunk.unpacked_size, lz4)?);
+            }
+            data
         };
-
-        // Seek to file positions
-        self.file_handle.seek(SeekFrom::Start(entry.offset))?;
-
-        // Read file into memory
-        self.file_handle.read_exact(&mut raw_buf)?;
-
-        let real_buf;
-        
-        // If packed, decompress
-        if entry.packed_size > 0 {
-            let mut dec = flate2::read::ZlibDecoder::new(raw_buf.as_slice());
-            let mut buf = vec![0u8; entry.unpacked_size as usize];
-            dec.read_exact(&mut buf)?;
-            real_buf = buf;
-        } else {
-            real_buf = raw_buf;
-        }
 
         if self.header.is_texture_archive() && name.ends_with(".dds") {
 
@@ -152,18 +173,18 @@ impl BA2Archive {
                 height: td.texture_height as u32,
                 width: td.texture_width as u32,
                 depth: None,
-                format: format_from_u8(td.format),
-                mipmap_levels: Some(1),
+                format: image_dds::ddsfile::DxgiFormat::try_from(td.format).map_err(|_| invalid_data("Unknown texture format"))?,
+                mipmap_levels: Some(td.mip_levels.max(1) as u32),
                 array_layers: None,
                 caps2: None,
                 is_cubemap: td.is_cubemap == 1,
                 resource_dimension: image_dds::ddsfile::D3D10ResourceDimension::Texture2D,
                 alpha_mode: image_dds::ddsfile::AlphaMode::Opaque,
-            }).unwrap();
+            }).map_err(|e| invalid_data(&e.to_string()))?;
 
             dds.data = real_buf;
             let mut dds_raw = Vec::new();
-            dds.write(&mut dds_raw).unwrap();
+            dds.write(&mut dds_raw).map_err(|e| invalid_data(&e.to_string()))?;
 
             Ok(dds_raw)
 
@@ -203,7 +224,9 @@ pub struct BA2Entry {
     pub packed_size: u32,
     pub unpacked_size: u32,
     pub offset: u64,
-    pub texture: Option<TextureEntry>
+    pub texture: Option<TextureEntry>,
+    /// Every chunk of a texture. Empty for general archives.
+    pub chunks: Vec<TextureChunk>
 }
 
 
@@ -226,7 +249,8 @@ impl From<GeneralEntry> for BA2Entry {
             packed_size: value.packed_size,
             unpacked_size: value.unpacked_size,
             offset: value.offset,
-            texture: None
+            texture: None,
+            chunks: Vec::new()
         }
     }
 }

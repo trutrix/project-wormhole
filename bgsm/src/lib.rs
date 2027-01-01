@@ -1,3 +1,4 @@
+#[cfg(test)]
 mod test;
 use nom_derive::{NomLE, Parse, nom::{error::{Error, ErrorKind}, number::complete::*}};
 use nom_derive::nom;
@@ -203,7 +204,6 @@ impl Parse<&[u8]> for BGSM {
     fn parse(i: &[u8]) -> nom_derive::nom::IResult<&[u8], Self, Error<&[u8]>> {
         let (i, base) = BaseMaterialFile::parse(i)?;
 
-        #[cfg(debug_assertions)]
         if base.magic.0 != *b"BGSM" {
             return Err(nom_derive::nom::Err::Error(Error::new(i, ErrorKind::Tag)));
         }
@@ -299,14 +299,14 @@ impl Parse<&[u8]> for BGSM {
         let (i, fresnel_power) = le_f32(i)?;
         let (i, wetness) = Wetness::parse_versioned(i, base.version)?;
 
-        data = i;
-
         let (i, pbr) = if base.version > 2 {
             let (i, pbr) = parse_u8_bool(i)?;
             (i, Some(pbr))
         } else {
             (i, None)
         };
+
+        data = i;
 
         let mut custom_porosity = None;
         let mut porosity_value = None;
@@ -473,6 +473,158 @@ impl Parse<&[u8]> for BGSM {
     }
 }
 
+
+// ================================================================================
+
+/// Effect materials. Starts with the same fields as [BGSM].
+#[derive(Debug, Default)]
+pub struct BGEM {
+    pub base: BaseMaterialFile,
+    pub base_texture: Option<String>,
+    pub grayscale_texture: Option<String>,
+    pub envmap_texture: Option<String>,
+    pub normal_texture: Option<String>,
+    pub envmap_mask_texture: Option<String>,
+    pub specular_texture: Option<String>,
+    pub lighting_texture: Option<String>,
+    pub glow_texture: Option<String>,
+    pub glass_roughness_scratch_texture: Option<String>,
+    pub glass_dirt_overlay_texture: Option<String>,
+    pub glass_enabled: Option<bool>,
+    pub environment_mapping: Option<bool>,
+    pub environment_mapping_mask_scale: Option<f32>,
+    pub blood_enabled: bool,
+    pub effect_lighting_enabled: bool,
+    pub falloff_enabled: bool,
+    pub falloff_color_enabled: bool,
+    pub grayscale_to_palette_alpha: bool,
+    pub soft_enabled: bool,
+    pub base_color: Color3<f32>,
+    pub base_color_scale: f32,
+    pub falloff_start_angle: f32,
+    pub falloff_stop_angle: f32,
+    pub falloff_start_opacity: f32,
+    pub falloff_stop_opacity: f32,
+    pub lighting_influence: f32,
+    pub envmap_min_lod: u8,
+    pub soft_depth: f32,
+    pub emittance_color: Option<Color3<f32>>,
+    /// Exposure offset, final exposure min and final exposure max
+    pub adaptive_emissive: Option<[f32; 3]>,
+    pub glowmap: Option<bool>,
+    pub effect_pbr_specular: Option<bool>,
+}
+
+/// Parse a value that only exists from a certain version on
+fn since<'a, T>(
+    exists: bool,
+    i: &'a [u8],
+    parser: impl Fn(&'a [u8]) -> nom::IResult<&'a [u8], T>
+) -> nom::IResult<&'a [u8], Option<T>> {
+    if exists {
+        let (i, value) = parser(i)?;
+        Ok((i, Some(value)))
+    } else {
+        Ok((i, None))
+    }
+}
+
+fn parse_texture(i: &[u8]) -> nom::IResult<&[u8], Option<String>> {
+    let (i, path) = parse_u32_esm_string(i)?;
+    Ok((i, empty_string_to_none(path)))
+}
+
+impl Parse<&[u8]> for BGEM {
+    /// Fallout 76 materials (version 21 and up) with glass enabled are not supported yet and
+    /// return an error, because the order of their extra fields is not confirmed.
+    fn parse(i: &[u8]) -> nom::IResult<&[u8], Self, Error<&[u8]>> {
+        let (i, base) = BaseMaterialFile::parse(i)?;
+
+        if !base.is_bgem() {
+            return Err(nom::Err::Error(Error::new(i, ErrorKind::Tag)));
+        }
+
+        let version = base.version;
+
+        let (i, base_texture) = parse_texture(i)?;
+        let (i, grayscale_texture) = parse_texture(i)?;
+        let (i, envmap_texture) = parse_texture(i)?;
+        let (i, normal_texture) = parse_texture(i)?;
+        let (i, envmap_mask_texture) = parse_texture(i)?;
+
+        let (i, specular_texture) = since(version >= 11, i, parse_texture)?;
+        let (i, lighting_texture) = since(version >= 11, i, parse_texture)?;
+        let (i, glow_texture) = since(version >= 11, i, parse_texture)?;
+
+        let (i, glass_roughness_scratch_texture) = since(version >= 21, i, parse_texture)?;
+        let (i, glass_dirt_overlay_texture) = since(version >= 21, i, parse_texture)?;
+        let (i, glass_enabled) = since(version >= 21, i, parse_u8_bool)?;
+        if glass_enabled == Some(true) {
+            return Err(nom::Err::Error(Error::new(i, ErrorKind::Verify)));
+        }
+
+        // Before version 10 these are part of the base fields
+        let (i, environment_mapping) = since(version >= 10, i, parse_u8_bool)?;
+        let (i, environment_mapping_mask_scale) = since(version >= 10, i, le_f32)?;
+
+        let (i, blood_enabled) = parse_u8_bool(i)?;
+        let (i, effect_lighting_enabled) = parse_u8_bool(i)?;
+        let (i, falloff_enabled) = parse_u8_bool(i)?;
+        let (i, falloff_color_enabled) = parse_u8_bool(i)?;
+        let (i, grayscale_to_palette_alpha) = parse_u8_bool(i)?;
+        let (i, soft_enabled) = parse_u8_bool(i)?;
+        let (i, base_color) = Color3::<f32>::parse(i)?;
+        let (i, base_color_scale) = le_f32(i)?;
+        let (i, falloff_start_angle) = le_f32(i)?;
+        let (i, falloff_stop_angle) = le_f32(i)?;
+        let (i, falloff_start_opacity) = le_f32(i)?;
+        let (i, falloff_stop_opacity) = le_f32(i)?;
+        let (i, lighting_influence) = le_f32(i)?;
+        let (i, envmap_min_lod) = le_u8(i)?;
+        let (i, soft_depth) = le_f32(i)?;
+
+        let (i, emittance_color) = since(version >= 11, i, Color3::<f32>::parse)?;
+        let (i, adaptive_emissive) = since(version >= 15, i, <[f32; 3]>::parse_le)?;
+        let (i, glowmap) = since(version >= 16, i, parse_u8_bool)?;
+        let (i, effect_pbr_specular) = since(version >= 20, i, parse_u8_bool)?;
+
+        Ok((i, Self {
+            base,
+            base_texture,
+            grayscale_texture,
+            envmap_texture,
+            normal_texture,
+            envmap_mask_texture,
+            specular_texture: specular_texture.flatten(),
+            lighting_texture: lighting_texture.flatten(),
+            glow_texture: glow_texture.flatten(),
+            glass_roughness_scratch_texture: glass_roughness_scratch_texture.flatten(),
+            glass_dirt_overlay_texture: glass_dirt_overlay_texture.flatten(),
+            glass_enabled,
+            environment_mapping,
+            environment_mapping_mask_scale,
+            blood_enabled,
+            effect_lighting_enabled,
+            falloff_enabled,
+            falloff_color_enabled,
+            grayscale_to_palette_alpha,
+            soft_enabled,
+            base_color,
+            base_color_scale,
+            falloff_start_angle,
+            falloff_stop_angle,
+            falloff_start_opacity,
+            falloff_stop_opacity,
+            lighting_influence,
+            envmap_min_lod,
+            soft_depth,
+            emittance_color,
+            adaptive_emissive,
+            glowmap,
+            effect_pbr_specular,
+        }))
+    }
+}
 
 // ================================================================================
 

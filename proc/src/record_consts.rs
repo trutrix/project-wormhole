@@ -27,11 +27,11 @@ pub const CTDA_TYPE: &str = "Condition";
 
 pub const CIS1_CODE: &[u8;4] = b"CIS1";
 pub const CIS1_NAME: &str = "ConditionParameter1";
-pub const CIS1_TYPE: &str = "ConditionParameter";
+pub const CIS1_TYPE: &str = "ESMString";
     
 pub const CIS2_CODE: &[u8;4] = b"CIS2";
 pub const CIS2_NAME: &str = "ConditionParameter2";
-pub const CIS2_TYPE: &str = "ConditionParameter";
+pub const CIS2_TYPE: &str = "ESMString";
 
 pub const CITC_CODE: &[u8;4] = b"CITC";
 pub const CITC_NAME: &str = "ConditionCount";
@@ -62,9 +62,9 @@ pub const PTRN_LIST: [(&[u8;4], &str, &str);1] = [(PTRN_CODE, PTRN_NAME, PTRN_TY
 
 // ====================================================================================================
 
-pub const KYWD_CODE: &[u8;4] = b"KYWD";
+pub const KYWD_CODE: &[u8;4] = b"KWDA";
 pub const KYWD_NAME: &str = "Keyword";
-pub const KYWD_TYPE: &str = "FormId";
+pub const KYWD_TYPE: &str = "Vec<FormId>";
 
 pub const KSIZ_CODE: &[u8;4] = b"KSIZ";
 pub const KSIZ_NAME: &str = "KeywordListSize";
@@ -135,6 +135,14 @@ pub const DMDT_CODE: &[u8;4] = b"DMDT";
 pub const DMDT_NAME: &str = "DestructibleModelTexture";
 pub const DMDT_TYPE: &str = "ModelTexture";
 
+pub const DMDS_CODE: &[u8;4] = b"DMDS";
+pub const DMDS_NAME: &str = "DestructibleMaterialSwap";
+pub const DMDS_TYPE: &str = "FormId";
+
+pub const DMDC_CODE: &[u8;4] = b"DMDC";
+pub const DMDC_NAME: &str = "DestructibleColorRemap";
+pub const DMDC_TYPE: &str = "f32";
+
 pub const DSTA_CODE: &[u8;4] = b"DSTA";
 pub const DSTA_NAME: &str = "DestructibleSequenceName";
 pub const DSTA_TYPE: &str = "ESMString";
@@ -152,7 +160,7 @@ pub const DEST_LIST: [(&[u8;4], &str, &str);6] = [
 
 pub const PRPS_CODE: &[u8;4] = b"PRPS";
 pub const PRPS_NAME: &str = "Properties";
-pub const PRPS_TYPE: &str = "RecordProperty";
+pub const PRPS_TYPE: &str = "Vec<RecordProperty>";
 
 pub const PRPS_LIST: [(&[u8;4], &str, &str);1] = [(PRPS_CODE, PRPS_NAME, PRPS_TYPE)];
 

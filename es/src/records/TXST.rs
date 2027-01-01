@@ -6,7 +6,7 @@ define_record3! {
     "fields": [
         EditorId;
         ObjectBounds;
-        b"DODT", DecalData, EmptyParser; // TODO: common decal data struct
+        b"DODT", DecalData, DecalData;
         b"TX00", TextureDiffuse, ESMString;
         b"TX01", TextureNormal, ESMString;
         b"TX02", TextureGlow, ESMString;

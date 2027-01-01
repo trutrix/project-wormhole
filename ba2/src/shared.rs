@@ -12,7 +12,7 @@ pub fn get_file_names(file: &mut File, offset: u64) -> Result<Vec<String>, std::
     let file_size = file.metadata()?.len();
 
     // Create buffer for the name table
-    let mut buf = vec![0u8; (file_size - offset) as usize];
+    let mut buf = vec![0u8; file_size.saturating_sub(offset) as usize];
     
     // Seek to the name table offset
     file.seek(SeekFrom::Start(offset))?;

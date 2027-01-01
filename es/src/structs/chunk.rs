@@ -1,4 +1,4 @@
-use crate::dev::*;
+use crate::{dev::*, es::es_object::OBJECT_HEADER_SIZE};
 
 // ====================================================================================================
 
@@ -20,44 +20,31 @@ impl<'es> Parse<&'es[u8]> for ESMChunk<'es> {
 // ====================================================================================================
 
 pub fn alloc_chunk<'es>(i: &'es [u8]) -> IResult<&'es [u8], ESMChunk<'es>> {
-    // Keep original pointer
-    let orig = i;
+    let (rest, iden) = FourCC::parse(i)?;
+    let (_, size) = u32::parse_le(rest)?;
 
-    // Parse the iden
-    let (i, iden) = FourCC::parse(i)?;
+    let total = match &iden.0 {
+        // The size of a record does not include its header
+        b"TES4" => size as usize + OBJECT_HEADER_SIZE,
+        // An empty group can have a size of zero, but the header is still there
+        b"GRUP" => (size as usize).max(OBJECT_HEADER_SIZE),
+        // Nothing else can appear at the top of a file
+        _ => return Err(nom::Err::Error(nom::error::Error::new(i, nom::error::ErrorKind::Tag)))
+    };
 
-    // Parse the size
-    let (_, size) = u32::parse_le(i)?;
-
-    // If size zero, return empty buffer
-    if size == 0 {
-        Ok((i, ESMChunk { data: &[] }))
-    }
-
-    // If iden is header, add 24 to size of data buffer
-    else if &iden.0 == b"TES4" {
-        let (i, data) = take(size + 24)(orig)?;
-        Ok((i, ESMChunk { data }))
-    } 
-
-    // If the iden is a group just take size normally
-    else if &iden.0 == b"GRUP" {
-
-        let (i, data) = take(size)(orig)?;
-        Ok((i, ESMChunk { data }))
-    } 
-    
-    // Undefined behavior
-    else {
-        panic!("alloc_chunk encountered unexpected chunk type: {:?}", iden);
-    }
+    let (i, data) = take(total)(i)?;
+    Ok((i, ESMChunk { data }))
 }
 
 // ====================================================================================================
 
+/// The first chunk is always the file header
 pub fn get_file_chunks<'es>(i: &'es [u8]) -> IResult<&'es [u8], Vec<ESMChunk<'es>>> {
-    let (i, chunks) = many0(ESMChunk::parse)(i)?;
-    Ok((i, chunks))
+    if !i.starts_with(b"TES4") {
+        return Err(nom::Err::Error(nom::error::Error::new(i, nom::error::ErrorKind::Tag)));
+    }
+
+    Ok((&[], parse_all(ESMChunk::parse, i)?))
 }
 
 // ====================================================================================================

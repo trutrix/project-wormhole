@@ -1,6 +1,7 @@
 pub mod header;
 pub mod shared;
 pub mod archive;
+#[cfg(test)]
 mod tests;
 
 pub mod dev {

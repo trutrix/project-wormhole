@@ -20,15 +20,8 @@ impl Parse<&[u8]> for CellTemporaryChildren {
 
         //println!("      Allocated");
 
-        // Ensure correct group type - debugging only
-        #[cfg(debug_assertions)]
-        match header.label {
-            GroupLabel::CellTemporaryChildren(_) => { }
-            _ => { panic!("CellTemporaryChildren::parse encountered wrong group type: {:?}", header.label) }
-        }
-
         // Parse all child items from remaining raw data
-        let (_, children) = many0(CellChildItem::parse)(raw)?;
+        let children = parse_all(CellChildItem::parse, raw)?;
 
         Ok((i, Self { header, children }) )
     }

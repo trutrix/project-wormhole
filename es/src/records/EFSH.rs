@@ -17,6 +17,5 @@ define_record3! {
 }
 
 
-// TODO: Fill this out later
 #[derive(Debug, NomLE, PartialEq)]
-pub struct EffectShaderData;
+pub struct EffectShaderData(pub RawBytes);

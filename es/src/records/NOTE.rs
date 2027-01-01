@@ -14,6 +14,6 @@ define_record3! {
         b"DATA", ValueWeight, ValueWeight;
         b"PNAM", ProgramFilePath, ESMString;
         b"SNAM", Scene, FormId; // TODO: verify type - always 4 bytes
-        b"DNAM", Type, u32; // TODO: enum
+        b"DNAM", Type, u8;
     ]
 }

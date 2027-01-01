@@ -143,11 +143,12 @@ impl Parse<&[u8]> for TopGroup {
     fn parse(i: &[u8]) -> IResult<&[u8], Self, nom::error::Error<&[u8]>> {
         let (i, (header, raw)) = alloc_group(i)?;
 
-        if header.size == 0 {
+        if raw.is_empty() {
             return Ok((i, TopGroup::Empty(Group { header, data: Vec::new() })));
         }
 
-        Self::parse_pre_alloc(raw, header)
+        let (_, group) = Self::parse_pre_alloc(raw, header)?;
+        Ok((i, group))
     }
 }
 
@@ -176,7 +177,7 @@ impl TopGroup {
                 b"BPTD" => { Ok((&[], TopGroup::BPTD(Group::parse_pre_alloc(raw, header)?.1))) }
                 b"BNDS" => { Ok((&[], TopGroup::BNDS(Group::parse_pre_alloc(raw, header)?.1))) }
                 b"CAMS" => { Ok((&[], TopGroup::CAMS(Group::parse_pre_alloc(raw, header)?.1))) }
-                //b"CELL" => { Ok((&[], TopGroup::CELL(Group::parse_pre_alloc(raw, header)?.1))) }
+                b"CELL" => { Ok((&[], TopGroup::CELL(Group::parse_pre_alloc(raw, header)?.1))) }
                 b"CLAS" => { Ok((&[], TopGroup::CLAS(Group::parse_pre_alloc(raw, header)?.1))) }
                 b"CLFM" => { Ok((&[], TopGroup::CLFM(Group::parse_pre_alloc(raw, header)?.1))) }
                 b"CLMT" => { Ok((&[], TopGroup::CLMT(Group::parse_pre_alloc(raw, header)?.1))) }
@@ -251,7 +252,7 @@ impl TopGroup {
                 b"PERK" => { Ok((&[], TopGroup::PERK(Group::parse_pre_alloc(raw, header)?.1))) }
                 b"PKIN" => { Ok((&[], TopGroup::PKIN(Group::parse_pre_alloc(raw, header)?.1))) }
                 b"PROJ" => { Ok((&[], TopGroup::PROJ(Group::parse_pre_alloc(raw, header)?.1))) }
-                //b"QUST" => { Ok((&[], TopGroup::QUST(Group::parse_pre_alloc(raw, header)?.1))) }
+                b"QUST" => { Ok((&[], TopGroup::QUST(Group::parse_pre_alloc(raw, header)?.1))) }
                 b"RACE" => { Ok((&[], TopGroup::RACE(Group::parse_pre_alloc(raw, header)?.1))) }
                 b"REGN" => { Ok((&[], TopGroup::REGN(Group::parse_pre_alloc(raw, header)?.1))) }
                 b"RELA" => { Ok((&[], TopGroup::RELA(Group::parse_pre_alloc(raw, header)?.1))) }
@@ -280,13 +281,10 @@ impl TopGroup {
                 b"VTYP" => { Ok((&[], TopGroup::VTYP(Group::parse_pre_alloc(raw, header)?.1))) }
                 b"WATR" => { Ok((&[], TopGroup::WATR(Group::parse_pre_alloc(raw, header)?.1))) }
                 b"WEAP" => { Ok((&[], TopGroup::WEAP(Group::parse_pre_alloc(raw, header)?.1))) }
-                //b"WRLD" => { Ok((&[], TopGroup::WRLD(Group::parse_with_header(raw, header)?.1))) }
+                b"WRLD" => { Ok((&[], TopGroup::WRLD(Group::parse_pre_alloc(raw, header)?.1))) }
                 b"WTHR" => { Ok((&[], TopGroup::WTHR(Group::parse_pre_alloc(raw, header)?.1))) }
                 b"ZOOM" => { Ok((&[], TopGroup::ZOOM(Group::parse_pre_alloc(raw, header)?.1))) }
                 _ => {
-
-                    #[cfg(debug_assertions)]
-                    println!("Top group {} not implemented", header.label);
 
                     Ok((&[], TopGroup::Unhandled(Group { header, data: Vec::new() })))
                 }

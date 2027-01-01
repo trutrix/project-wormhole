@@ -4,9 +4,9 @@ use crate::dev::*;
 
 
 pub type ModelPath = ESMString;
-pub type ModelColorMap = u8;
-pub type ModelMaterialSwap = u8;
-pub type ModelFlags = u32;
+pub type ModelColorMap = f32;
+pub type ModelMaterialSwap = FormId;
+pub type ModelFlags = u8;
 
 
 

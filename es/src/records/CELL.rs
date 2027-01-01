@@ -12,7 +12,7 @@ define_record3! {
         EditorId;
         b"DATA", Flags, u16;
         b"XCLC", GridLocation, GridLocation;
-        b"MHDT", MaximumHeightData, u8;
+        b"MHDT", MaximumHeightData, RawBytes;
         b"XCRI", CombinedReferenceIndex, CombinedReferenceIndex;
         b"LTMP", LightingTemplate, FormId;
         b"VISI", PreVisTimestamp, u16;
@@ -20,9 +20,15 @@ define_record3! {
         b"PCMB", PreCombinedFilesTimestamp, u16;
         b"XCLW", LocalWaterLevel, CellLocalWaterLevel;
         b"XCWT", Water, FormId;
-        b"XCLR", Regions, FormId;
+        b"XCLR", Regions, Vec<FormId>;
         b"XLCN", Location, FormId;
-        b"XPRI", PreVisRefIndex, FormId;
+        b"XCLL", Lighting, RawBytes; // TODO: struct, size depends on the game
+        b"XCIM", ImageSpace, FormId;
+        b"XCMO", Music, FormId;
+        b"XCAS", AcousticSpace, FormId;
+        b"XEZN", EncounterZone, FormId;
+        b"XCCM", SkyRegion, FormId;
+        b"XPRI", PreVisRefIndex, Vec<FormId>;
     ]
 }
 

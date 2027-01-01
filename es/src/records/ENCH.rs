@@ -12,19 +12,13 @@ define_record3! {
         FullName;
         Condition;
         b"EFID", BaseEffect, FormId;
-        b"EFIT", Modifier, ObjectEffectModifier;
+        b"EFIT", Modifier, EffectItemData;
         b"ENIT", Data, ObjectEffectData;
     ]
 }
 
 
 // size 12 bytes
-#[derive(Debug, NomLE, PartialEq)]
-pub struct ObjectEffectModifier {
-    pub magnitude: f32,
-    pub area: u32,
-    pub duration: u32,
-}
 
 // size 36 bytes
 #[derive(Debug, NomLE, PartialEq)]

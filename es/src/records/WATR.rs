@@ -6,7 +6,7 @@ define_record3! {
     "fields": [
         EditorId;
         FullName;
-        b"DNAM", VisualData, EmptyParser; // TODO: large struct
+        b"DNAM", VisualData, RawBytes;
 
         b"NAM0", LinearVelocity, [f32;3];
         b"NAM1", AngularVelocity, [f32;3];

@@ -4,6 +4,7 @@ define_record3! {
     "iden": b"MUST";
     "name": MusicTrack;
     "fields": [
+        b"CITC", ConditionCount, u32;
         EditorId;
         Condition;
         b"ANAM", TrackFilePath, ESMString;

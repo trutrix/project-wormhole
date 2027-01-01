@@ -5,13 +5,13 @@ define_record3! {
     "name": Landscape;
     "fields": [
         b"VHGT", VertexHeight, VertexHeightData;
-        b"VNML", VertexNormals, EmptyParser;
-        b"VCLR", VertexColors, EmptyParser;
-        b"DATA", DATA, EmptyParser;
-        b"BTXT", BaseTexture, EmptyParser;
-        b"ATXT", AdditionalTexture, EmptyParser;
-        b"VTXT", VTXT, EmptyParser;
-        b"MPCD", HiResHeightmap, EmptyParser;
+        b"VNML", VertexNormals, RawBytes;
+        b"VCLR", VertexColors, RawBytes;
+        b"DATA", DATA, u32;
+        b"BTXT", BaseTexture, LandTextureLayer;
+        b"ATXT", AdditionalTexture, LandTextureLayer;
+        b"VTXT", VTXT, Vec<LandTextureOpacity>;
+        b"MPCD", HiResHeightmap, RawBytes;
     ]
 }
 
@@ -31,4 +31,19 @@ impl std::fmt::Debug for VertexHeightData {
 
 impl VertexHeightData {
 
+}
+
+#[derive(Debug, NomLE, PartialEq)]
+pub struct LandTextureLayer {
+    pub texture: FormId,
+    pub quadrant: u8,
+    pub unused: u8,
+    pub layer: i16,
+}
+
+#[derive(Debug, NomLE, PartialEq)]
+pub struct LandTextureOpacity {
+    pub position: u16,
+    pub unused: u16,
+    pub opacity: f32,
 }

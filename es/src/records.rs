@@ -59,6 +59,7 @@ pub mod IDLE;
 pub mod IDLM;
 pub mod IMAD;
 pub mod IMGS;
+pub mod INFO;
 pub mod INGR;
 pub mod INNR;
 pub mod IPCT;
@@ -111,6 +112,7 @@ pub mod REVB;
 pub mod RFCT;
 pub mod RFGP;
 pub mod SCCO;
+pub mod SCEN;
 pub mod SCOL;
 pub mod SCSN;
 pub mod SMBN;
@@ -198,6 +200,7 @@ pub mod all {
     pub use super::IDLM::*;
     pub use super::IMAD::*;
     pub use super::IMGS::*;
+    pub use super::INFO::*;
     pub use super::INGR::*;
     pub use super::INNR::*;
     pub use super::IPCT::*;
@@ -250,6 +253,7 @@ pub mod all {
     pub use super::RFCT::*;
     pub use super::RFGP::*;
     pub use super::SCCO::*;
+    pub use super::SCEN::*;
     pub use super::SCOL::*;
     pub use super::SCSN::*;
     pub use super::SMBN::*;
@@ -339,6 +343,7 @@ pub enum SingleRecord {
     IDLM(IDLM::IdleMarker),
     IMAD(IMAD::ImageSpaceAdapter),
     IMGS(IMGS::ImageSpace),
+    INFO(INFO::DialogResponse),
     INGR(INGR::Ingredient),
     INNR(INNR::InstanceNamingRules),
     IPCT(IPCT::Impact),
@@ -391,6 +396,7 @@ pub enum SingleRecord {
     RFCT(RFCT::VisualEffect),
     RFGP(RFGP::ReferenceGroup),
     SCCO(SCCO::SceneCollection),
+    SCEN(SCEN::Scene),
     SCOL(SCOL::StaticCollection),
     SCSN(SCSN::AudioCategorySnapshot),
     SMBN(SMBN::StoryManagerBranchNode),

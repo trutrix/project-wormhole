@@ -1,9 +1,7 @@
-use crate::dev::*;
+use crate::{dev::*, records::all::DialogResponse};
 
-#[derive(Debug, NomLE)]
-pub struct TopicChildren {
-
-}
+/// The responses of a dialog topic
+pub type TopicChildren = Group<DialogResponse>;
 
 
 #[derive(Debug)]

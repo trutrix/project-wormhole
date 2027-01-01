@@ -4,6 +4,7 @@ define_record3! {
     "iden": b"TERM";
     "name": Terminal;
     "fields": [
+        b"PTRN", PreviewTransform, FormId;
         EditorId;
         Properties;
         FullName;
@@ -26,7 +27,7 @@ define_record3! {
         b"PNAM", Unknown2, u32; // TODO: unknown field - size 4 bytes
         b"ITXT", MenuItemText, LocalizedString;
         b"COCT", HoloTapeCount, u32;
-        b"SNAM", MarkerParameters, EmptyParser; // TODO: size 24 bytes
+        b"SNAM", MarkerParameters, RawBytes;
         b"BSIZ", BodyTextCount, u32;
         b"BTXT", BodyText, LocalizedString;
         b"ISIZ", MenuItemCount, u32;

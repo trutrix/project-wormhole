@@ -9,7 +9,9 @@ pub struct VirtualMachineAdapter {
     pub version: i16,
     pub object_format: i16,
     pub script_count: u16,
-    pub scripts: Vec<VMADScriptEntry>
+    pub scripts: Vec<VMADScriptEntry>,
+    /// Script fragments of quests, dialog, packages, perks, scenes and terminals. Not parsed yet.
+    pub fragments: RawBytes
 }
 
 
@@ -17,11 +19,6 @@ impl Parse<&[u8]> for VirtualMachineAdapter {
     fn parse(i: &[u8]) -> IResult<&[u8], Self, nom::error::Error<&[u8]>> {
         let (i, version) = le_i16(i)?;
 
-        #[cfg(debug_assertions)]
-        if version < 4 {
-            println!("Parsing VMAD with version {}", version);
-        }
-        
         let (i, object_format) = le_i16(i)?;
         let (i, script_count) = le_u16(i)?;
         
@@ -35,13 +32,15 @@ impl Parse<&[u8]> for VirtualMachineAdapter {
         // }
 
         while loop_count < script_count {
-            let (i_new, script) = VMADScriptEntry::parsev(remaining, version)?;
+            let (i_new, script) = VMADScriptEntry::parsev(remaining, (version, object_format))?;
             scripts.push(script);
             loop_count += 1;
             remaining = i_new;
         }
 
-        Ok((remaining, VirtualMachineAdapter { version, object_format, script_count, scripts }))
+        let (i, fragments) = RawBytes::parse(remaining)?;
+
+        Ok((i, VirtualMachineAdapter { version, object_format, script_count, scripts, fragments }))
     }
 }
 
@@ -51,12 +50,12 @@ pub struct VMADScriptEntry {
     pub script_name: SizedString16,
     pub flags: VMADScriptFlags,
     pub property_count: u16,
-    pub properties: Vec<VMADPropertyEntry>,
-    pub fragments: Vec<u8>
+    pub properties: Vec<VMADPropertyEntry>
 }
 
-impl ParseV<&[u8], i16> for VMADScriptEntry {
-    fn parsev(i: &[u8], version: i16) -> nom_derive::nom::IResult<&[u8], Self, nom_derive::nom::error::Error<&[u8]>> {
+/// The version, and the object format
+impl ParseV<&[u8], (i16, i16)> for VMADScriptEntry {
+    fn parsev(i: &[u8], (version, object_format): (i16, i16)) -> nom_derive::nom::IResult<&[u8], Self, nom_derive::nom::error::Error<&[u8]>> {
         let (i, script_name) = SizedString16::parse(i)?;
         //println!("Parsed VMAD script name: {}", script_name);
         let (i, flags) = if version >= 4 {
@@ -66,11 +65,11 @@ impl ParseV<&[u8], i16> for VMADScriptEntry {
         };
         let (i, property_count) = le_u16(i)?;
         if property_count == 0 {
-            return Ok((i, VMADScriptEntry { script_name, flags, property_count, properties: Vec::new(), fragments: Vec::new() }) )
+            return Ok((i, VMADScriptEntry { script_name, flags, property_count, properties: Vec::new() }) )
         }
-        let (i, properties) = nom::multi::count(VMADPropertyEntry::parse, property_count as usize)(i)?;
+        let (i, properties) = nom::multi::count(|i| VMADPropertyEntry::parsev(i, object_format), property_count as usize)(i)?;
 
-        Ok((i, VMADScriptEntry { script_name, flags, property_count, properties, fragments: Vec::new() }) )
+        Ok((i, VMADScriptEntry { script_name, flags, property_count, properties }) )
     }
 }
 
@@ -83,8 +82,9 @@ pub struct VMADPropertyEntry {
 }
 
 
-impl Parse<&[u8]> for VMADPropertyEntry {
-    fn parse(i: &[u8]) -> IResult<&[u8], Self, nom::error::Error<&[u8]>> {
+/// The object format
+impl ParseV<&[u8], i16> for VMADPropertyEntry {
+    fn parsev(i: &[u8], object_format: i16) -> IResult<&[u8], Self, nom::error::Error<&[u8]>> {
         let (i, name) = SizedString16::parse(i)?;
         let (i, type_) = VMADPropertyType::parse(i)?;
         let (i, flags) = le_u8(i)?;
@@ -96,10 +96,8 @@ impl Parse<&[u8]> for VMADPropertyEntry {
             }
             VMADPropertyType::Object => {
                 // Object
-                let (i, v1) = le_u16(i)?;
-                let (i, v2) = le_u16(i)?;
-                let (i, v3) = FormId::parse(i)?;
-                Ok((i, VMADPropertyEntry { name, type_, flags, value: VMADPropertyValue::Object(VMADObjectRef::V2((v1, v2, v3))) }))
+                let (i, value) = VMADObjectRef::parsev(i, object_format)?;
+                Ok((i, VMADPropertyEntry { name, type_, flags, value: VMADPropertyValue::Object(value) }))
             },
             VMADPropertyType::String => {
                 // String
@@ -127,14 +125,13 @@ impl Parse<&[u8]> for VMADPropertyEntry {
             // },
             VMADPropertyType::Struct => {
                 // Unsupported
-                let (i, value) = VMADPropertyEntry::parse(i)?;
-                println!("{:?}", value);
-                Ok((i, VMADPropertyEntry { name, type_, flags, value: VMADPropertyValue::Struct(Box::new(value)) }))
+                let (i, value) = SubStruct::parsev(i, object_format)?;
+                Ok((i, VMADPropertyEntry { name, type_, flags, value: VMADPropertyValue::Struct(value) }))
             }
             VMADPropertyType::ObjectArray => {
                 // Object Array
                 let (i, item_count) = le_u32(i)?;
-                let (i, values) = nom::multi::count(FormId::parse, item_count as usize)(i)?;
+                let (i, values) = nom::multi::count(|i| VMADObjectRef::parsev(i, object_format), item_count as usize)(i)?;
                 Ok((i, VMADPropertyEntry { name, type_, flags, value: VMADPropertyValue::ObjectArray(values) }))
             },
             VMADPropertyType::StringArray => {
@@ -163,14 +160,13 @@ impl Parse<&[u8]> for VMADPropertyEntry {
                 Ok((i, VMADPropertyEntry { name, type_, flags, value: VMADPropertyValue::BoolArray(values) }))
             },
             VMADPropertyType::VarArray => {
-                // Var Array
-                panic!("VarArray parsing not implemented yet!");
-                //Ok((i, VMADPropertyEntry { name, type_, flags, value: VMADPropertyValue::VarArray}))
+                // The layout is unknown, so nothing after this could be read correctly
+                Err(nom::Err::Error(nom::error::Error::new(i, nom::error::ErrorKind::Switch)))
             },
             VMADPropertyType::StructArray => {
                 // Struct Array
                 let (i, item_count) = le_u32(i)?;
-                let (i, values) = nom::multi::count(SubStruct::parse, item_count as usize)(i)?;
+                let (i, values) = nom::multi::count(|i| SubStruct::parsev(i, object_format), item_count as usize)(i)?;
                 Ok((i, VMADPropertyEntry { name, type_, flags, value: VMADPropertyValue::StructArray(values)}))
             }
             VMADPropertyType::Var => {
@@ -206,9 +202,9 @@ pub enum VMADPropertyValue {
     Int(i32), // 3
     Float(f32), // 4
     Bool(bool), // 5
-    Struct(Box<VMADPropertyEntry>), // 7
+    Struct(SubStruct), // 7
     Var, // 8
-    ObjectArray(Vec<FormId>), // 11
+    ObjectArray(Vec<VMADObjectRef>), // 11
     StringArray(Vec<SizedString16>), // 12
     IntArray(Vec<i32>), // 13
     FloatArray(Vec<f32>), // 14
@@ -281,8 +277,31 @@ impl Parse<&[u8]> for VMADScriptFlags {
 
 // ====================================================================================================
 
-#[derive(Debug, NomLE, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct SubStruct {
-    #[nom(LengthCount = "le_u32")]
     pub values: Vec<VMADPropertyEntry>
+}
+
+impl ParseV<&[u8], i16> for SubStruct {
+    fn parsev(i: &[u8], object_format: i16) -> IResult<&[u8], Self> {
+        let (i, member_count) = le_u32(i)?;
+        let (i, values) = nom::multi::count(|i| VMADPropertyEntry::parsev(i, object_format), member_count as usize)(i)?;
+        Ok((i, Self { values }))
+    }
+}
+
+impl ParseV<&[u8], i16> for VMADObjectRef {
+    fn parsev(i: &[u8], object_format: i16) -> IResult<&[u8], Self> {
+        if object_format == 1 {
+            let (i, form_id) = FormId::parse(i)?;
+            let (i, alias) = le_u16(i)?;
+            let (i, unused) = le_u16(i)?;
+            Ok((i, Self::V1((form_id, alias, unused))))
+        } else {
+            let (i, unused) = le_u16(i)?;
+            let (i, alias) = le_u16(i)?;
+            let (i, form_id) = FormId::parse(i)?;
+            Ok((i, Self::V2((unused, alias, form_id))))
+        }
+    }
 }

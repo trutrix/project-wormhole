@@ -4,6 +4,7 @@ define_record3! {
     "iden": b"HDPT";
     "name": HeadPart;
     "fields": [
+        b"HNAM", ExtraPart, FormId;
         EditorId;
         FullName;
         ModelData;

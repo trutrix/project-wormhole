@@ -17,7 +17,6 @@ pub trait RecordTraits {
 
 pub trait RecordTraits2 {
     fn get_record_header(&self) -> &RecordHeader;
-    fn get_form_id(&self) -> &FormId;
 }
 
 

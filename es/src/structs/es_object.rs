@@ -68,10 +68,7 @@ impl RawESObject<'_> {
 impl<'es> Parse<&'es[u8]> for RawESObject<'es> {
     fn parse(i: &'es[u8]) -> IResult<&'es[u8], Self, nom::error::Error<&'es[u8]>> {
 
-        // If this is failing here, you did not verify length before
-        // Length is not verified here because this runs millions of times
-
-        if &[i[0], i[1], i[2], i[3]] == b"GRUP" {
+        if i.starts_with(b"GRUP") {
             let (i, group) = <Group<RawESObject>>::parse_le(i)?;
             Ok((i, RawESObject::Group(group)))
         } else {

@@ -12,12 +12,8 @@ define_record3! {
 }
 
 #[derive(Debug, NomLE, PartialEq)]
-pub struct NavMeshMapInfo {
-    // TODO: fill out
-}
+pub struct NavMeshMapInfo(pub RawBytes);
 
 
 #[derive(Debug, NomLE, PartialEq)]
-pub struct NavMeshPreferredPathing {
-    // TODO: fill out (verbose)
-}
+pub struct NavMeshPreferredPathing(pub RawBytes);

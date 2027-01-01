@@ -4,6 +4,7 @@ define_record3! {
     "iden": b"SMQN";
     "name": StoryManagerQuestNode;
     "fields": [
+        b"CITC", ConditionCount, u32;
         EditorId;
         Condition;
         b"PNAM", ParentNode, FormId;

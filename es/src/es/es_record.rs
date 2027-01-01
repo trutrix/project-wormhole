@@ -1,18 +1,17 @@
-use std::ops::BitAnd;
-
 use nom_derive::nom::error;
 
 use crate::{
     dev::*,
-    es::{es_group::ESGroupHeader, es_object::ESObject},
+    es::{es_object::ESObject},
     records::*,
-    traits::{ParseAllocated, ParseAllocated2, record::FormIdTrait},
+    traits::{ParseAllocated, ParseAllocated2, record::RecordTraits2},
 };
 //use bitflags::bitflags;
 
 #[derive(Debug)]
 pub enum ESRecordTyped {
-    Unhandled(ESRecordHeader),
+    /// No definition for this record type, or its data could not be read. Keeps the original data.
+    Unhandled(ESRecordHeader, RawBytes),
     AACT(AACT::Action),
     ACHR(ACHR::ActorReference),
     ACTI(ACTI::Activator),
@@ -72,6 +71,7 @@ pub enum ESRecordTyped {
     IDLM(IDLM::IdleMarker),
     IMAD(IMAD::ImageSpaceAdapter),
     IMGS(IMGS::ImageSpace),
+    INFO(INFO::DialogResponse),
     INGR(INGR::Ingredient),
     INNR(INNR::InstanceNamingRules),
     IPCT(IPCT::Impact),
@@ -110,9 +110,9 @@ pub enum ESRecordTyped {
     OVIS(OVIS::ObjectVisibility),
     PACK(PACK::Package),
     PERK(PERK::Perk),
-    PKIN(PKIN::PackIn),
     PGRE(PGRE::PlacedGrenade),
     PHZD(PHZD::PlayerHazard),
+    PKIN(PKIN::PackIn),
     PMIS(PMIS::PlacedMissle),
     PROJ(PROJ::Projectile),
     QUST(QUST::Quest),
@@ -124,6 +124,7 @@ pub enum ESRecordTyped {
     RFCT(RFCT::VisualEffect),
     RFGP(RFGP::ReferenceGroup),
     SCCO(SCCO::SceneCollection),
+    SCEN(SCEN::Scene),
     SCOL(SCOL::StaticCollection),
     SCSN(SCSN::AudioCategorySnapshot),
     SMBN(SMBN::StoryManagerBranchNode),
@@ -156,10 +157,189 @@ pub enum ESRecordTyped {
 impl nom_derive::Parse<&[u8]> for ESRecordTyped {
     fn parse(i: &[u8]) -> IResult<&[u8], Self, nom::error::Error<&[u8]>> {
         let (i, (header, raw)) = alloc_record(i)?;
-        match &header.iden.0 {
-            _ => Ok((i, ESRecordTyped::Unhandled(header))),
-        }
+        let record = Self::parse_allocated(header, raw).map_err(nom::Err::Error)?;
+        Ok((i, record))
     }
+}
+
+// ====================================================================================================
+
+/// Writes out the matches that need one arm for every record type
+macro_rules! typed_records {
+    ($($iden:literal => $variant:ident),* $(,)?) => {
+        impl ESRecordTyped {
+            /// `None` if there is no definition, or if the data could not be read
+            fn parse_known(header: &ESRecordHeader, raw: &[u8]) -> Option<Self> {
+                match &header.iden.0 {
+                    $($iden => ParseAllocated::parse_allocated(RecordHeader::from(header), raw).ok().map(Self::$variant),)*
+                    _ => None
+                }
+            }
+
+            pub fn form_id(&self) -> &FormId {
+                match self {
+                    Self::Unhandled(header, _) => &header.form_id,
+                    $(Self::$variant(record) => &record.get_record_header().form_id,)*
+                }
+            }
+
+            pub fn iden(&self) -> &FourCC {
+                match self {
+                    Self::Unhandled(header, _) => &header.iden,
+                    $(Self::$variant(record) => &record.get_record_header().iden,)*
+                }
+            }
+
+            /// The size in the header. For compressed records this is the compressed size.
+            pub fn size(&self) -> &u32 {
+                match self {
+                    Self::Unhandled(header, _) => &header.size,
+                    $(Self::$variant(record) => &record.get_record_header().size,)*
+                }
+            }
+        }
+    };
+}
+
+typed_records! {
+    b"AACT" => AACT,
+    b"ACHR" => ACHR,
+    b"ACTI" => ACTI,
+    b"ADDN" => ADDN,
+    b"AECH" => AECH,
+    b"ALCH" => ALCH,
+    b"AMDL" => AMDL,
+    b"AMMO" => AMMO,
+    b"ANIO" => ANIO,
+    b"AORU" => AORU,
+    b"ARMA" => ARMA,
+    b"ARMO" => ARMO,
+    b"ARTO" => ARTO,
+    b"ASPC" => ASPC,
+    b"ASTP" => ASTP,
+    b"AVIF" => AVIF,
+    b"BNDS" => BNDS,
+    b"BOOK" => BOOK,
+    b"BPTD" => BPTD,
+    b"CAMS" => CAMS,
+    b"CELL" => CELL,
+    b"CLAS" => CLAS,
+    b"CLFM" => CLFM,
+    b"CLMT" => CLMT,
+    b"CMPO" => CMPO,
+    b"COBJ" => COBJ,
+    b"COLL" => COLL,
+    b"CONT" => CONT,
+    b"CPTH" => CPTH,
+    b"CSTY" => CSTY,
+    b"DEBR" => DEBR,
+    b"DFOB" => DFOB,
+    b"DIAL" => DIAL,
+    b"DLBR" => DLBR,
+    b"DLVW" => DLVW,
+    b"DMGT" => DMGT,
+    b"DOBJ" => DOBJ,
+    b"DOOR" => DOOR,
+    b"ECZN" => ECZN,
+    b"EFSH" => EFSH,
+    b"ENCH" => ENCH,
+    b"EQUP" => EQUP,
+    b"EXPL" => EXPL,
+    b"FACT" => FACT,
+    b"FLOR" => FLOR,
+    b"FLST" => FLST,
+    b"FSTP" => FSTP,
+    b"FSTS" => FSTS,
+    b"FURN" => FURN,
+    b"GDRY" => GDRY,
+    b"GLOB" => GLOB,
+    b"GMST" => GMST,
+    b"GRAS" => GRAS,
+    b"HAZD" => HAZD,
+    b"HDPT" => HDPT,
+    b"IDLE" => IDLE,
+    b"IDLM" => IDLM,
+    b"IMAD" => IMAD,
+    b"IMGS" => IMGS,
+    b"INFO" => INFO,
+    b"INGR" => INGR,
+    b"INNR" => INNR,
+    b"IPCT" => IPCT,
+    b"IPDS" => IPDS,
+    b"KEYM" => KEYM,
+    b"KSSM" => KSSM,
+    b"KYWD" => KYWD,
+    b"LAND" => LAND,
+    b"LAYR" => LAYR,
+    b"LCRT" => LCRT,
+    b"LCTN" => LCTN,
+    b"LENS" => LENS,
+    b"LGTM" => LGTM,
+    b"LIGH" => LIGH,
+    b"LSCR" => LSCR,
+    b"LTEX" => LTEX,
+    b"LVLI" => LVLI,
+    b"LVLN" => LVLN,
+    b"MATO" => MATO,
+    b"MATT" => MATT,
+    b"MESG" => MESG,
+    b"MGEF" => MGEF,
+    b"MISC" => MISC,
+    b"MOVT" => MOVT,
+    b"MSTT" => MSTT,
+    b"MSWP" => MSWP,
+    b"MUSC" => MUSC,
+    b"MUST" => MUST,
+    b"NAVI" => NAVI,
+    b"NAVM" => NAVM,
+    b"NOCM" => NOCM,
+    b"NOTE" => NOTE,
+    b"NPC_" => NPC_,
+    b"OMOD" => OMOD,
+    b"OTFT" => OTFT,
+    b"OVIS" => OVIS,
+    b"PACK" => PACK,
+    b"PERK" => PERK,
+    b"PGRE" => PGRE,
+    b"PHZD" => PHZD,
+    b"PKIN" => PKIN,
+    b"PMIS" => PMIS,
+    b"PROJ" => PROJ,
+    b"QUST" => QUST,
+    b"RACE" => RACE,
+    b"REFR" => REFR,
+    b"REGN" => REGN,
+    b"RELA" => RELA,
+    b"REVB" => REVB,
+    b"RFCT" => RFCT,
+    b"RFGP" => RFGP,
+    b"SCCO" => SCCO,
+    b"SCEN" => SCEN,
+    b"SCOL" => SCOL,
+    b"SCSN" => SCSN,
+    b"SMBN" => SMBN,
+    b"SMEN" => SMEN,
+    b"SMQN" => SMQN,
+    b"SNCT" => SNCT,
+    b"SNDR" => SNDR,
+    b"SOPM" => SOPM,
+    b"SOUN" => SOUN,
+    b"SPEL" => SPEL,
+    b"SPGD" => SPGD,
+    b"STAG" => STAG,
+    b"STAT" => STAT,
+    b"TACT" => TACT,
+    b"TERM" => TERM,
+    b"TES4" => TES4,
+    b"TREE" => TREE,
+    b"TRNS" => TRNS,
+    b"TXST" => TXST,
+    b"VTYP" => VTYP,
+    b"WATR" => WATR,
+    b"WEAP" => WEAP,
+    b"WRLD" => WRLD,
+    b"WTHR" => WTHR,
+    b"ZOOM" => ZOOM,
 }
 
 // ====================================================================================================
@@ -169,51 +349,45 @@ impl ParseAllocated<ESRecordHeader, &[u8]> for ESRecordTyped {
         header: ESRecordHeader,
         raw: &[u8],
     ) -> Result<Self, nom::error::Error<&[u8]>> {
-        match &header.iden.0 {
-            _ => Ok(ESRecordTyped::Unhandled(header)),
-        }
+        Ok(Self::parse_known(&header, raw)
+            .unwrap_or_else(|| Self::Unhandled(header, RawBytes(raw.to_vec()))))
     }
 }
 
 // ===================================================================================================
 
 impl ESObject for ESRecordTyped {
-    fn object_count(&self) -> &usize {
-        &1usize
-    }
-
     fn header_size_value(&self) -> &u32 {
-        match self {
-            ESRecordTyped::Unhandled(header) => &header.size,
-            _ => {
-                todo!("Cannot get type on unsupported record types yet")
-            }
-        }
+        self.size()
     }
 
     fn is_group(&self) -> bool {
         false
     }
+
+    fn as_record(&self) -> Option<&ESRecordTyped> {
+        Some(self)
+    }
 }
 
 impl ESRecordTrait for ESRecordTyped {
     fn record_iden(&self) -> &FourCC {
-        todo!()
+        self.iden()
     }
 
     fn record_size(&self) -> &u32 {
-        todo!()
+        self.size()
     }
 
     fn record_form_id(&self) -> &FormId {
-        todo!()
+        self.form_id()
     }
 }
 
 // ===================================================================================================
 
 /// Size NOT INCLUDING header, unlike [ESGroupHeader]
-#[derive(Debug, Eq, PartialEq, NomLE)]
+#[derive(Debug, Eq, PartialEq, NomLE, Clone)]
 #[cfg_attr(feature = "speedy", derive(Readable, Writable))]
 pub struct ESRecordHeader {
     pub iden: FourCC,
@@ -225,15 +399,19 @@ pub struct ESRecordHeader {
 
 // ====================================================================================================
 
-#[cfg(feature = "no_unsafe")]
-impl From<ESObjectHeader> for ESRecordHeader {
-    fn from(value: ESObjectHeader) -> Self {
-        ESRecordHeader {
-            iden: value.iden,
+impl From<&ESRecordHeader> for RecordHeader {
+    fn from(value: &ESRecordHeader) -> Self {
+        RecordHeader {
+            iden: value.iden.clone(),
             size: value.size,
-            flags: ESRecordFlags(u32::from_le_bytes(value.data_1)),
-            form_id: FormId(u32::from_le_bytes(value.data_2)),
-            version_control: value.version_control,
+            flags: RecordFlags2::from_bits_retain(value.flags.0),
+            form_id: value.form_id,
+            version_control: VersionControl {
+                timestamp: ESMTimestamp(value.version_control.timestamp.0),
+                users: value.version_control.users,
+                form: value.version_control.form,
+                revision: value.version_control.revision,
+            },
         }
     }
 }
@@ -321,11 +499,9 @@ pub struct ESRecordFlags(pub u32);
 // ====================================================================================================
 
 impl ESRecordFlags {
-    // TODO: Clippy is saying this will never equal 1, not familiar enough with bitmasks to know why
-    // Im guessing it works because the compressed records dont use other flags currently
-    // Upon further review, this appears correct and I am unsure why this is happening
+    /// The record data is a u32 with the real size, followed by zlib data
     pub fn compressed(&self) -> bool {
-        self.0.bitand(0x00040000) == 1
+        self.0 & 0x00040000 != 0
     }
 }
 
@@ -388,30 +564,18 @@ impl ESRecordFlags {
 // ====================================================================================================
 
 pub fn alloc_record(i: &[u8]) -> IResult<&[u8], (ESRecordHeader, &[u8]), nom::error::Error<&[u8]>> {
-    // Keep original pointer
     let orig = i;
-
-    // Parse header
     let (i, header) = ESRecordHeader::parse(i)?;
 
-    // Take size, not including header size
-    let (i, raw) = take(header.size)(i)?;
-
-    #[cfg(debug_assertions)]
-    // Check if header is actually a group, which is an unrecoverable error
+    // The size of a group includes its header, so reading one as a record would go out of step
     if &header.iden.0 == b"GRUP" {
-        let (_, gheader) = ESGroupHeader::parse(orig)?;
-        panic!(
-            "alloc_record(): function encountered a group: {:?}",
-            gheader
-        );
-    }
-    // Return the values
-    else {
-        Ok((i, (header, raw)))
+        return Err(nom::Err::Error(nom::error::Error::new(
+            orig,
+            nom::error::ErrorKind::Tag,
+        )));
     }
 
-    #[cfg(not(debug_assertions))]
+    let (i, raw) = take(header.size)(i)?;
     Ok((i, (header, raw)))
 }
 
@@ -430,16 +594,21 @@ impl<'a, T: Parse<&'a [u8]>> ParseAllocated<ESRecordHeader, &'a [u8]> for ESReco
         header: ESRecordHeader,
         raw: &'a [u8],
     ) -> Result<Self, error::Error<&'a [u8]>> {
-        if let Ok((_, data)) = many0(T::parse)(raw) {
-            Ok(ESRecord { header, data })
-        } else {
-            Err(error::Error::new(raw, error::ErrorKind::Fail))
+        match Self::parse_allocated2(header, raw) {
+            Ok((_, record)) => Ok(record),
+            Err(_) => Err(error::Error::new(raw, error::ErrorKind::Fail)),
         }
     }
 }
 
 impl<'a, T: Parse<&'a [u8]>> ParseAllocated2<ESRecordHeader, &'a [u8]> for ESRecord<T> {
     fn parse_allocated2(header: ESRecordHeader, raw: &'a [u8]) -> IResult<&'a [u8], Self> {
+        // T may borrow from `raw`, so there is nowhere to keep decompressed data.
+        // ESRecordTyped handles compressed records.
+        if header.flags.compressed() {
+            return Err(nom::Err::Error(error::Error::new(raw, error::ErrorKind::Verify)));
+        }
+
         let (_, data) = many0(T::parse)(raw)?;
         Ok((&[], ESRecord { header, data }))
     }
@@ -461,7 +630,7 @@ where
 // ====================================================================================================
 
 /// Common functions for all records
-pub trait ESRecordTrait {
+pub trait ESRecordTrait: Send + Sync {
     fn record_iden(&self) -> &FourCC;
     fn record_form_id(&self) -> &FormId;
     fn record_size(&self) -> &u32;
@@ -471,9 +640,6 @@ pub trait ESRecordTrait {
 
 /// Implement [ESObject] for anything that implements [ESRecord]
 impl ESObject for dyn ESRecordTrait {
-    fn object_count(&self) -> &usize {
-        &1usize
-    }
     fn header_size_value(&self) -> &u32 {
         self.record_size()
     }
@@ -482,7 +648,7 @@ impl ESObject for dyn ESRecordTrait {
     }
 }
 
-impl<T> ESRecordTrait for ESRecord<T> {
+impl<T: Send + Sync> ESRecordTrait for ESRecord<T> {
     fn record_iden(&self) -> &FourCC {
         &self.header.iden
     }
@@ -498,7 +664,7 @@ impl<T> ESRecordTrait for ESRecord<T> {
 
 impl<'a, T> ESRecord<T>
 where
-    T: Parse<&'a [u8]> + 'static,
+    T: Parse<&'a [u8]> + Send + Sync + 'static,
 {
     pub fn parse_as_object(i: &'a [u8]) -> IResult<&'a [u8], Box<dyn ESObject>> {
         let (i, (header, raw)) = alloc_record(i)?;
@@ -507,15 +673,11 @@ where
     }
 
     pub fn parse_allocated(header: ESRecordHeader, raw: &'a [u8]) -> IResult<&'a [u8], Self> {
-        let (_, data) = many0(T::parse)(raw)?;
-        Ok((&[], ESRecord { header, data }))
+        Self::parse_allocated2(header, raw)
     }
 }
 
-impl<T> ESObject for ESRecord<T> {
-    fn object_count(&self) -> &usize {
-        &1usize
-    }
+impl<T: Send + Sync> ESObject for ESRecord<T> {
     fn header_size_value(&self) -> &u32 {
         &self.header.size
     }
