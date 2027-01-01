@@ -1252,8 +1252,12 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "comfy-table",
+ "project-wormhole-ba2",
+ "project-wormhole-bgsm",
  "project-wormhole-es",
+ "project-wormhole-nif",
  "project-wormhole-shared",
+ "rayon",
  "serde_json",
 ]
 
@@ -5609,6 +5613,7 @@ name = "project-wormhole-bgsm"
 version = "0.1.0"
 dependencies = [
  "nom-derive",
+ "project-wormhole-ba2",
  "project-wormhole-shared",
 ]
 

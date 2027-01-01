@@ -267,6 +267,11 @@ impl NifBlock {
         }
     }
 
+    /// If there is a definition for this type of block
+    pub fn is_defined(block_type: &str) -> bool {
+        Self::parse_known(&[], block_type).is_some()
+    }
+
     fn parse_known<'a>(i: &'a [u8], block_type: &str) -> Option<IResult<&'a [u8], Self>> {
         Some(match block_type {
             // These all have the same layout. The header still has the exact type.

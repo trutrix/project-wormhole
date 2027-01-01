@@ -5,6 +5,7 @@ use project_wormhole_es::es::{self, mapped::ESMapped};
 use project_wormhole_es::prelude::Parse;
 
 mod benchmark;
+mod check;
 mod diff;
 mod dumper;
 
@@ -23,6 +24,11 @@ struct Args {
 #[derive(Subcommand, Debug)]
 #[command(version, about, long_about = None)]
 pub enum TopCommands {
+    /// Run every parser on a game folder, and list what could not be read
+    Check {
+        /// The Data folder of the game
+        dir: std::path::PathBuf,
+    },
     Benchmark {
         path: String,
     },
@@ -60,6 +66,15 @@ fn main() {
     // }
 
     match args.command {
+        TopCommands::Check { dir } => match check::check(&dir) {
+            Ok(0) => {}
+            Ok(_) => std::process::exit(1),
+            Err(e) => {
+                eprintln!("Could not read {}: {e}", dir.display());
+                std::process::exit(2);
+            }
+        },
+
         TopCommands::Benchmark {path} => {
             println!("");
             println!("Running benchmark...");

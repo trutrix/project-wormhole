@@ -243,6 +243,28 @@ fn bad_field_does_not_hide_the_ones_after_it() {
     assert!(format!("{:?}", cell.record.data[1]).contains("AfterBadField"));
 }
 
+#[test]
+fn check_reports_what_does_not_fit() {
+    use crate::es::check::{FieldCheck, check_plugin};
+
+    assert!(check_plugin(&plugin()).unwrap().problems.is_empty());
+    assert_eq!(check_plugin(&plugin()).unwrap().records, 19);
+
+    let fields = [field(b"XCIM", &[1]), field(b"XCIM", &[0; 6]), field(b"QQQQ", &[0; 3]), field(b"QQQQ", &[0; 3])].concat();
+    let data = [
+        file_header(),
+        group(*b"CELL", 0, &[compressed(b"CELL", 1, &fields), record_with_flags(b"CELL", 2, 0x00040000, &[1; 9]), record(b"ZZZZ", 3, &[])])
+    ].concat();
+    let report = check_plugin(&data).unwrap();
+    let count = |field: &str, check| report.problems[&("CELL".to_string(), field.to_string(), check)].count;
+
+    assert_eq!(count("XCIM", FieldCheck::Mismatch), 1);
+    assert_eq!(count("XCIM", FieldCheck::UnusedBytes), 1);
+    assert_eq!(count("QQQQ", FieldCheck::Undefined), 2);
+    assert_eq!(report.undefined_records["ZZZZ"], 1);
+    assert_eq!(report.broken_records["CELL"], 1);
+}
+
 // ====================================================================================================
 // Script data
 // ====================================================================================================

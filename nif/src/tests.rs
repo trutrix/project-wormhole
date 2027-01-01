@@ -6,6 +6,17 @@ use crate::dev::*;
 const OUT_DIR: &str = "./out/";
 
 
+/// Read a loose file, or take it from a game archive if the FO4_DATA_DIR environment variable is set
+fn read_game_file(archive: &str, name: &str, loose: &str) -> Vec<u8> {
+    match std::env::var_os("FO4_DATA_DIR") {
+        Some(dir) => {
+            let path = std::path::Path::new(&dir).join(archive);
+            project_wormhole_ba2::archive::BA2Archive::open(path.to_str().unwrap()).unwrap().read_file(name).unwrap()
+        }
+        None => std::fs::read(loose).unwrap()
+    }
+}
+
 #[test]
 pub fn dev_test() {
 
@@ -24,7 +35,7 @@ pub fn dev_test() {
     const PATH: &str = ".\\Meshes\\Actors\\Deathclaw\\Deathclaw.nif";
     const SKEL: &str = ".\\Meshes\\Actors\\Deathclaw\\CharacterAssets\\skeleton.nif";
 
-    let mut file = NifFileV3::open(PATH).unwrap();
+    let mut file = NifFileV3::parse(&read_game_file("Fallout4 - Meshes.ba2", &PATH[2..], PATH)).unwrap().1;
     
     debug!("{:#?}", file);
 
@@ -41,13 +52,14 @@ pub fn dev_test() {
 
     //debug!("{:#?}", file.header);
 
-    let skel = NifFileV3::open(SKEL).unwrap();
+    let skel = NifFileV3::parse(&read_game_file("Fallout4 - Meshes.ba2", &SKEL[2..], SKEL)).unwrap().1;
 
     let (gltf, bin_data) = file.to_gltf("Deathclaw".to_string(), Some(&skel));
 
 
 
     let path = Path::new(OUT_DIR).join("deathclaw.gltf");
+    std::fs::create_dir_all(OUT_DIR).unwrap();
     let mut file = File::create(&path).unwrap();
     let mut bin = File::create(path.with_extension("bin")).unwrap();
 

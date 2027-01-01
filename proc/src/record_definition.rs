@@ -769,6 +769,12 @@ impl ToTokens for RecordDefinition3 {
                     }
                 }
 
+                impl crate::es::check::CheckField for #name {
+                    fn check_field(iden: &FourCC, data: &[u8]) -> crate::es::check::FieldCheck {
+                        <#name_field as crate::es::check::CheckField>::check_field(iden, data)
+                    }
+                }
+
                 impl crate::prelude::FormIdTrait for #name {
                     fn get_form_id(&self) -> &FormId {
                         &self.record.header.form_id
@@ -856,6 +862,18 @@ impl ToTokens for RecordDefinition3 {
                             #field_idens => Some(<#field_types>::parse_le(data).map(|(rest, out)| (rest, Self::#field_names(out)))),
                         )*
                         _ => None
+                    }
+                }
+            }
+
+            impl crate::es::check::CheckField for #name_field {
+                fn check_field(iden: &FourCC, data: &[u8]) -> crate::es::check::FieldCheck {
+                    use crate::es::check::FieldCheck;
+                    match Self::parse_data(iden, data) {
+                        Some(Ok((rest, _))) if rest.is_empty() => FieldCheck::Ok,
+                        Some(Ok(_)) => FieldCheck::UnusedBytes,
+                        Some(Err(_)) => FieldCheck::Mismatch,
+                        None => FieldCheck::Undefined,
                     }
                 }
             }

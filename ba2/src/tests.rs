@@ -5,13 +5,19 @@ use project_wormhole_shared::structs::fourcc::FourCC;
 
 use super::dev::*;
 
+/// The game folder. It can be changed with the FO4_DATA_DIR environment variable.
+fn fo4_data_dir() -> std::path::PathBuf {
+    std::env::var_os("FO4_DATA_DIR").map(std::path::PathBuf::from)
+        .unwrap_or_else(|| "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout 4\\Data".into())
+}
+
 #[test]
 #[ignore = "Long test, only run when needed"]
 pub fn test_general_archive() {
-    let path = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout 4\\Data\\Fallout4 - Meshes.ba2";
+    let path = fo4_data_dir().join("Fallout4 - Meshes.ba2");
 
     let start = std::time::Instant::now();
-    let mut ba2 = BA2Archive::open(path).unwrap();
+    let mut ba2 = BA2Archive::open(path.to_str().unwrap()).unwrap();
     println!("Opened BA2 in {:?}", start.elapsed());
 
     let start = std::time::Instant::now();
@@ -28,8 +34,8 @@ pub fn test_general_archive() {
 #[ignore = "Long test, only run when needed"]
 fn test_texture_archive() {
     use std::io::Write;
-    let path: &str = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout 4\\Data\\Fallout4 - Textures4.ba2";
-    let mut ba2 = BA2Archive::open(path).unwrap();
+    let path = fo4_data_dir().join("Fallout4 - Textures4.ba2");
+    let mut ba2 = BA2Archive::open(path.to_str().unwrap()).unwrap();
     println!("{:?}", ba2);
 
     let img = ba2.read_file(&"Textures\\Actors\\Alien\\Alien_01_D.DDS").unwrap();
@@ -45,7 +51,7 @@ fn test_texture_archive() {
 #[test]
 fn test_archive_dir() {
     use std::io::Write;
-    let path = PathBuf::from_str("C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout 4\\Data").unwrap();
+    let path = fo4_data_dir();
 
     let start = std::time::Instant::now();
     let ba2 = BA2ArchiveGroup::open_all(path).unwrap();

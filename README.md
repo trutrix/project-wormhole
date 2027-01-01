@@ -45,6 +45,8 @@
 
 
 ## CLI
+- Checker - `cargo run --release -p cli -- check "<game folder>/Data"`
+  - Runs every parser on all plugins, archives, meshes and materials, and lists what could not be read
 - Dumper - `Operational WIP`
   - Dumps all top level field idens and the sizes present in the file
   - Should help identify fixed structs
@@ -68,6 +70,9 @@
 - [NifSkope](https://github.com/niftools/nifskope) - Has almost all info regarding nif files, seems unmaintained right now
 - Places I didn't write down (I promise I'll find you again)
 
+
+# Tests
+- Some tests need the game files. Set `FO4_DATA_DIR` (and `FNV_DATA_DIR`) to the `Data` folder if it is not in the default Steam folder
 
 # Project Notes
 - Need to switch some types to use standard libs that perform much better (ie `glam` for vecs and matrices)

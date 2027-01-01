@@ -3,14 +3,24 @@ use nom_derive::Parse;
 
 
 
+/// Read a loose file, or take it from a game archive if the FO4_DATA_DIR environment variable is set
+fn read_game_file(archive: &str, name: &str, loose: &str) -> Vec<u8> {
+    match std::env::var_os("FO4_DATA_DIR") {
+        Some(dir) => {
+            let path = std::path::Path::new(&dir).join(archive);
+            project_wormhole_ba2::archive::BA2Archive::open(path.to_str().unwrap()).unwrap().read_file(name).unwrap()
+        }
+        None => std::fs::read(loose).unwrap()
+    }
+}
+
 #[test]
 fn test_bgsm() {
-    let path = std::path::Path::new("C:\\Users\\trutr\\Desktop\\projects\\project-wormhole\\nif\\Materials\\actors\\Deathclaw\\Deathclaw.BGSM");
-    let mut file = std::fs::File::open(path).unwrap();
-    let mut buffer = Vec::new();
-
-    use std::io::Read;
-    file.read_to_end(&mut buffer).unwrap();
+    let buffer = read_game_file(
+        "Fallout4 - Materials.ba2",
+        "Materials\\actors\\Deathclaw\\Deathclaw.BGSM",
+        "C:\\Users\\trutr\\Desktop\\projects\\project-wormhole\\nif\\Materials\\actors\\Deathclaw\\Deathclaw.BGSM"
+    );
     let (_, bgsm) = crate::BGSM::parse(&buffer).unwrap();
     println!("{:#?}", bgsm);
 }
