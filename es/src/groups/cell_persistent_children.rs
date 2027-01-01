@@ -18,15 +18,8 @@ impl Parse<&[u8]> for CellPersistentChildren {
         // Parse header and raw data pointer
         let (i, (header, raw)) = alloc_group(i)?;
 
-        // Ensure correct group type - debugging only
-        #[cfg(debug_assertions)]
-        match header.label {
-            GroupLabel::CellPersistentChildren(_) => { }
-            _ => { panic!("CellPersistentChildren::parse encountered wrong group type: {:?}", header.label) }
-        }
-
         // Parse all child items from remaining raw data
-        let (_, children) = many0(CellChildItem::parse)(raw)?;
+        let children = parse_all(CellChildItem::parse, raw)?;
 
         Ok((i, Self { header, children }) )
     }

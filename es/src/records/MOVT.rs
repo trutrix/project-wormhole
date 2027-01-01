@@ -9,12 +9,9 @@ define_record3! {
         b"JNAM", FloatHeight, f32;
         b"LNAM", FlightAngleGain, f32;
         b"INAM", AnimChangeThresholds, [f32;3]; // Directional, Movement, Rotation
-        b"SPED", Data, MovementTypeData;
+        b"SPED", Data, Vec<f32>;
     ]
 }
 
 
-#[derive(Debug, NomLE, PartialEq)]
-pub struct MovementTypeData {
-    //TODO: fill out
-}
+

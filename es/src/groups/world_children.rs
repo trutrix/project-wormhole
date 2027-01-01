@@ -6,7 +6,8 @@ use crate::{dev::*, groups::prelude::{ExteriorCellBlock, RawExteriorCellBlock}, 
 #[derive(Debug)]
 pub struct WorldChildren {
     pub header: GroupHeader,
-    pub cell: Cell,
+    /// The cell with the persistent references of the worldspace
+    pub cell: Option<Cell>,
     pub blocks: Vec<ExteriorCellBlock>
 }
 
@@ -24,22 +25,15 @@ impl Parse<&[u8]> for WorldChildren {
 
 impl WorldChildren {
     pub fn parse_pre_alloc(raw: &[u8], header: GroupHeader) -> IResult<&[u8], Self, nom::error::Error<&[u8]>> {
-        #[cfg(debug_assertions)]
-        if let GroupLabel::WorldChildren(_) = header.label { } else {
-            panic!("WorldChildren::parse encountered wrong group type: {:?}", header.label)
-        }
-    
-        // Parse the Cell record inside the WorldChildren group
-        let (raw, cell) = Cell::parse(raw)?;
-        let (raw, blocks) = many0(ExteriorCellBlock::parse)(raw)?;
+        let (raw, cell) = if raw.starts_with(b"CELL") {
+            let (raw, cell) = Cell::parse(raw)?;
+            (raw, Some(cell))
+        } else {
+            (raw, None)
+        };
 
-        #[cfg(debug_assertions)]
-        if !raw.is_empty() {
-            panic!("WorldChildren::parse found unexpected remaining data after parsing all ExteriorCellBlock items: {} bytes left.", raw.len());
-        }
-
-
-        Ok((raw, Self { header, cell, blocks }) )
+        let blocks = parse_all(ExteriorCellBlock::parse, raw)?;
+        Ok((&[], Self { header, cell, blocks }) )
     }
 }
 

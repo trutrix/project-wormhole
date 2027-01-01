@@ -9,7 +9,7 @@ define_record3! {
     "fields": [
         EditorId;
         b"CNAM", Color, Color4;
-        b"DNAM", FadeDistanceScale, LensFlareFadeDistanceScale;
+        b"DNAM", FadeDistanceScale, RawBytes;
         b"LFSD", Data, LensFlareData;
         b"FNAM", Texture, ESMString;
         b"LFSP", Count, u32;

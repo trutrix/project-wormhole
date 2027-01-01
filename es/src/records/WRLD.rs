@@ -11,7 +11,7 @@ define_record3! {
         // b"CNAM", Color, u32; // Duplicate field
         b"ZNAM", Music, FormId;
 
-        b"CLSZ", CellSizeData, u8; //TODO
+        b"CLSZ", CellSizeData, RawBytes;
         b"CNAM", Climate, FormId;
         b"DATA", Flags, u8;
         b"DNAM", DefaultHeight, Vec<f32>;
@@ -22,17 +22,17 @@ define_record3! {
 
         b"NAM2", Water, FormId;
         b"NAM3", LODWaterType, FormId;
-        b"NAM4", LODWaterHeight, FormId;
+        b"NAM4", LODWaterHeight, f32;
         b"NAMA", DistantLODMultiplier, f32;
 
         b"NAM0", SizeMin, [f32;2];
         b"NAM9", SizeMax, [f32;2];
 
-        b"OFST", AbsoluteData, u8; // TODO
+        b"OFST", AbsoluteData, RawBytes;
         b"ONAM", WorldOffsetData, WorldOffsetData; //TODO
 
         b"PNAM", UseFlags, u16;
-        b"WCTR", CenterCell, [u16;2];
+        b"WCTR", CenterCell, [i16;2];
         b"RNAM", LocIdRef, WorldRNAM; //TODO
         
         b"MHDT", MaxHeightData, MaxHeightDataWorld;
@@ -40,7 +40,7 @@ define_record3! {
 
         b"XLCN", Location, FormId;
         b"XWEM", WaterEnvironmentMap, ESMString;
-        b"WLEV", WaterLevelData, u8; // TODO
+        b"WLEV", WaterLevelData, RawBytes;
     ]
 }
 

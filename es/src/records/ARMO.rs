@@ -36,28 +36,43 @@ define_record3! {
         VirtualMachineAdapter;
         PickUpPutDown;
 
-        b"DATA", Data, u8; // Unknown struct
-        b"FNAM", Data2, u8; // Unknown struct
+        b"DATA", Data, ArmorData;
+        b"FNAM", Data2, ArmorRating;
 
-        b"DAMA", DamageResistances, u8; // Unknown struct
+        b"DAMA", DamageResistances, Vec<(FormId, u32)>;
         b"TNAM", TemplateArmor, FormId; // Ref
-        b"INRD", InstancedNaming, u8; // Unknown
+        b"INRD", InstancedNaming, FormId;
 
-        b"EITM", ObjectEffect, u8; // Unknown
-        b"INDX", Unknown2, u8; // Unknown
+        b"EITM", ObjectEffect, FormId;
+        b"INDX", Unknown2, u16;
         
-        b"STOP", Unknown3, u8; // Unknown
-        b"OBTS", ObjectTemplate, u8; // Unknown
-        b"APPR", AttachParentSlots, u8; // Unknown
-        b"BAMT", AlternateBlockMaterial, u8; // Unknown
-        b"OBTE", ObjectTemplateExtra, u8; // Unknown
-        b"OBTF", ObjectTemplateFlags, u8; // Unknown
+        b"STOP", Unknown3, EmptyParser;
+        b"OBTS", ObjectTemplate, ObjectTemplate;
+        b"APPR", AttachParentSlots, Vec<FormId>;
+        b"BAMT", AlternateBlockMaterial, FormId;
+        b"OBTE", ObjectTemplateExtra, u32;
+        b"OBTF", ObjectTemplateFlags, EmptyParser;
 
         FullName;
-        b"ETYP", EquipmentType, u8; // Unknown struct
-        b"BOD2", BipedBodyTemplate, u8; // Unknown struct
+        b"ETYP", EquipmentType, FormId;
+        b"BOD2", BipedBodyTemplate, u32;
         b"RNAM", Race, FormId; // Ref
     ]
 }
 
 // Field dump - {ETYP, EITM, APPR, MO2S, ZNAM, BAMT, OBTS, MO2T, OBTF, RNAM, MO4S, FNAM, DATA, FULL, BOD2, INDX, VMAD, MOD2, MODL, KWDA, OBTE, KSIZ, OBND, MOD4, PTRN, DAMA, DESC, YNAM, STOP, MO4T, INRD}
+
+#[derive(Debug, NomLE, PartialEq)]
+pub struct ArmorData {
+    pub value: i32,
+    pub weight: f32,
+    pub health: u32,
+}
+
+#[derive(Debug, NomLE, PartialEq)]
+pub struct ArmorRating {
+    pub armor_rating: u16,
+    pub base_addon_index: u16,
+    pub stagger_rating: u8,
+    pub unused: [u8; 3],
+}

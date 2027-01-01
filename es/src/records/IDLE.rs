@@ -14,8 +14,11 @@ define_record3! {
     ]
 }
 
-// 6 bytes
 #[derive(Debug, NomLE, PartialEq)]
 pub struct IdleData {
-
+    pub looping_seconds_min: u8,
+    pub looping_seconds_max: u8,
+    pub flags: u8,
+    pub animation_group_section: u8,
+    pub replay_delay: u16,
 }

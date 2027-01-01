@@ -7,6 +7,6 @@ define_record3! {
     "iden": b"DOBJ";
     "name": DefaultObjects;
     "fields": [
-        b"DNAM", Data, Vec<(ESMString, FormId)> // TODO: Editor Id / Ref?
+        b"DNAM", Data, Vec<(FourCC, FormId)>;
     ]
 }

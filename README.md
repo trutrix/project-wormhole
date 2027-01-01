@@ -2,13 +2,16 @@
 ### All-in-one library for Bethesda Games
 
 - `ESM` - Active
-- `NIF` - Paused - Need ESM to advance
-- `BA2` - Paused - Need ESM to advance
-- `BGSM` - Not Started
+- `NIF` - Active
+- `BA2` - Reads Fallout 4 and Starfield archives
+- `BGSM` - Reads `BGSM` and `BGEM`
 - `SWF` - Not Started
 
 
 ## ESM
+- Cells, worldspaces, quests and dialog are parsed with everything inside them
+- Anything without a known layout is kept as bytes (`RawBytes`, `Unhandled`), never dropped
+- Field sizes are tested against `es/src/Fallout4.fields_dump.json`
 - Working on data driven code generation for each record type
 - `RawESM` - `WIP`
   - On demand data for faster editor performance
@@ -20,6 +23,8 @@
   - Tries to load the data as a game would, prioritizing certain data
 
 ## NIF
+- Blocks that are unknown or do not match their definition become `NifBlock::Unhandled`, with their type and bytes
+- Particle system blocks have no definitions yet
 - Needs previous code to be migrated over
 - `Current progress:`
   - `Verticies` - `Done`
@@ -35,10 +40,13 @@
 
 ## BA2
 - Needs previous code to be migrated over
-- Base version fully working, just needs optimization
+- Versions 1, 2, 3, 7 and 8, with zlib or LZ4
+- Textures are returned with every mip level
 
 
 ## CLI
+- Checker - `cargo run --release -p cli -- check "<game folder>/Data"`
+  - Runs every parser on all plugins, archives, meshes and materials, and lists what could not be read
 - Dumper - `Operational WIP`
   - Dumps all top level field idens and the sizes present in the file
   - Should help identify fixed structs
@@ -47,7 +55,7 @@
   - I have achieved this 2 times before, just didn't save the code `:(`
 
 ## BGSM
-  - Material files parser `Not Started`
+  - `BGSM` and `BGEM` are done, except for Fallout 76 `BGEM` files with glass enabled
 
 
 ## GUI Application
@@ -62,6 +70,9 @@
 - [NifSkope](https://github.com/niftools/nifskope) - Has almost all info regarding nif files, seems unmaintained right now
 - Places I didn't write down (I promise I'll find you again)
 
+
+# Tests
+- Some tests need the game files. Set `FO4_DATA_DIR` (and `FNV_DATA_DIR`) to the `Data` folder if it is not in the default Steam folder
 
 # Project Notes
 - Need to switch some types to use standard libs that perform much better (ie `glam` for vecs and matrices)

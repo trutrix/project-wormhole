@@ -33,6 +33,23 @@ impl Parse<&[u8]> for BSTriShape {
         let mut vertex_data = Vec::new();
         let mut data = i;
 
+        // The vertices can be stored somewhere else, such as in a shared geometry file
+        if data_size == 0 {
+            return Ok((i, BSTriShape {
+                av,
+                bounding_sphere,
+                skin,
+                shader_property,
+                alpha_property,
+                vertex_desc,
+                num_triangles,
+                num_vertices,
+                data_size,
+                vertex_data,
+                triangles: Vec::new()
+            }));
+        }
+
         for _index in 0..num_vertices {
             let (i, bsdata) = BSVertexData::parse_with_flags(data, &vertex_desc)?;
             data = i;

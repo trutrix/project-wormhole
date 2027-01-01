@@ -1,6 +1,6 @@
 use std::{fmt::Debug, io::Read};
 
-use crate::{dev::*, prelude::FormIdTrait};
+use crate::{dev::*, prelude::{FormIdTrait, RecordTraits2}, traits::ParseAllocated};
 use bitflags::bitflags;
 
 
@@ -229,10 +229,9 @@ pub fn alloc_record(i: &[u8]) -> IResult<&[u8], (RecordHeader, &[u8]), nom::erro
     // Take size, not including header size
     let (i, raw) = take(header.size)(i)?;
 
-    // Check if header is actually a group, which is an unrecoverable error
+    // Check if header is actually a group, which would put everything after it out of step
     if &header.iden.0 == b"GRUP" {
-        let (_, gheader) = GroupHeader::parse(orig)?;
-        panic!("alloc_record(): function encountered a group: {:?}", gheader);
+        Err(nom::Err::Error(nom::error::Error::new(orig, nom::error::ErrorKind::Tag)))
     }
     // Return the values
     else {
@@ -251,27 +250,36 @@ pub struct Record<T> {
 // ====================================================================================================
 
 impl<T: for<'es> Parse<&'es[u8]>> Parse<&[u8]> for Record<T> {
-    fn parse(i: &[u8]) -> IResult<&[u8], Self, nom_derive::nom::error::Error<&[u8]>> {
+    fn parse(i: &[u8]) -> IResult<&[u8], Self, nom::error::Error<&[u8]>> {
         let (i, (header, raw)) = alloc_record(i)?;
+        let record = Self::parse_allocated(header, raw).map_err(nom::Err::Error)?;
+        Ok((i, record))
+    }
+}
 
-        if header.flags.is_compressed() {
-            if let Ok(dec) = decompress_record(raw) {
-                
-                if let Ok((_, data)) = T::parse(&dec) {
-                    Ok((i, Self { header, data }))
-                } else {
-                    Err(nom_derive::nom::Err::Error(nom::error::Error::new(i, nom::error::ErrorKind::Complete)))
-                }
-                
-            } else {
-                panic!("Could not decompress record: {:?}", header);
-            }
-            
-        } else if let Ok((_, data)) = T::parse(raw) {
-            Ok((i, Self { header, data }))
+// ====================================================================================================
+
+impl<T: for<'es> Parse<&'es[u8]>> ParseAllocated<RecordHeader, &[u8]> for Record<T> {
+    fn parse_allocated(header: RecordHeader, raw: &[u8]) -> Result<Self, nom::error::Error<&[u8]>> {
+        // Errors point to the original data, because decompressed data does not outlive this function
+        let error = || nom::error::Error::new(raw, nom::error::ErrorKind::Complete);
+
+        let data = if header.flags.is_compressed() {
+            let dec = decompress_record(raw).map_err(|_| error())?;
+            T::parse(&dec).map_err(|_| error())?.1
         } else {
-            Err(nom_derive::nom::Err::Error(nom::error::Error::new(i, nom::error::ErrorKind::Complete)))
-        }       
+            T::parse(raw).map_err(|_| error())?.1
+        };
+
+        Ok(Self { header, data })
+    }
+}
+
+// ====================================================================================================
+
+impl<T> RecordTraits2 for Record<T> {
+    fn get_record_header(&self) -> &RecordHeader {
+        &self.header
     }
 }
 
@@ -289,7 +297,8 @@ impl<T> FormIdTrait for Record<T> {
 pub fn decompress_record(i: &[u8]) -> Result<Vec<u8>, std::io::Error> {
     
     if let Ok((i, real_size)) = le_u32::<&[u8], nom::error::Error<&[u8]>>(i) {
-        let mut buf = Vec::with_capacity(real_size as usize);
+        // The size comes from the file, so do not trust it with a huge allocation
+        let mut buf = Vec::with_capacity((real_size as usize).min(1 << 24));
         let mut dec = flate2::bufread::ZlibDecoder::new(i);
         dec.read_to_end(&mut buf)?;
 

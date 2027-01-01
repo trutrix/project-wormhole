@@ -9,8 +9,8 @@ define_record3! {
         b"DATA", Data, ImpactData;
         b"DNAM", TextureSet1, FormId;
         b"ENAM", TextureSet2, FormId;
-        b"FNAM", FootstepMaxParticleDistribution, u8; // Figure out actual type
-        b"DODT", DecalData, u8; // TODO: Figure out actual structure 36 bytes
+        b"FNAM", FootstepMaxParticleDistribution, f32;
+        b"DODT", DecalData, DecalData;
         b"SNAM", Sound1, FormId;
         b"NAM1", Sound2, FormId;
         b"NAM2", SoundHazard, FormId;
@@ -20,6 +20,14 @@ define_record3! {
 
 
 
-// TODO: Fill out ImpactData structure - Size 24 bytes
 #[derive(Debug, NomLE, PartialEq)]
-pub struct ImpactData;
+pub struct ImpactData {
+    pub effect_duration: f32,
+    pub effect_orientation: u32,
+    pub angle_threshold: f32,
+    pub placement_radius: f32,
+    pub sound_level: u32,
+    pub no_decal_data: u8,
+    pub impact_result: u8,
+    pub unused: [u8; 2],
+}

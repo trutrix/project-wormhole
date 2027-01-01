@@ -25,50 +25,50 @@ define_record3! {
         b"XPRD", IdleTime, f32;
         b"XPPA", PatrolMarker, EmptyParser; // Unknown
         b"INAM", Idle, FormId;
-        b"PDTO", Unknown1, EmptyParser; // Unknown - size 8 bytes
+        b"PDTO", Unknown1, RawBytes;
         b"XPDD", ProjectedDecal, [f32;2];
-        b"XATP", ActivationPoint, EmptyParser; // Unknown
+        b"XATP", ActivationPoint, RawBytes;
         b"XATR", AttachmentReference, FormId;
-        b"XESP", EnableParent, EmptyParser; // Shared field
-        b"XRGD", Ragdoll, EmptyParser; // Shared field
+        b"XESP", EnableParent, EnableParent;
+        b"XRGD", Ragdoll, RawBytes;
         b"XEMI", Emitter, FormId;
-        b"XLOC", Lock, EmptyParser;
-        b"XACT", Action, EmptyParser; // Unknown if this is actually an action
+        b"XLOC", Lock, RawBytes;
+        b"XACT", Action, RawBytes;
         b"XMSP", MaterialSwap, FormId;
         b"ONAM", Open, EmptyParser;
         b"XIS2", IgnoredSandbox, EmptyParser;
-        b"XLIG", LightData, EmptyParser;
+        b"XLIG", LightData, RawBytes;
         b"XEZN", EncounterZone, FormId;
-        b"XRDO", Radio, EmptyParser;
-        b"XTRI", CollisionLayer, FormId;
-        b"XAPD", ActivateParents, EmptyParser;
-        b"XAPR", ActivateParentsReference, EmptyParser;
+        b"XRDO", Radio, RawBytes;
+        b"XTRI", CollisionLayer, u32;
+        b"XAPD", ActivateParents, RawBytes;
+        b"XAPR", ActivateParentsReference, RawBytes;
         b"XLIB", LevelItemBaseObject, FormId;
-        b"XWCN", Unknown2, EmptyParser;
-        b"XWCU", WaterVelocity, EmptyParser;
+        b"XWCN", Unknown2, RawBytes;
+        b"XWCU", WaterVelocity, RawBytes;
         b"XRNK", OwnerFactionRank, i32;
-        b"XLKT", LinkedRefTrans, EmptyParser;
-        b"XTNM", TeleportLocationName, EmptyParser;
+        b"XLKT", LinkedRefTrans, RawBytes;
+        b"XTNM", TeleportLocationName, LocalizedString;
         b"XLCN", PersistantLocation, FormId;
-        b"XWPG", PowerGrid1, EmptyParser;
-        b"XWPN", PowerGrid2, EmptyParser;
+        b"XWPG", PowerGrid1, RawBytes;
+        b"XWPN", PowerGrid2, RawBytes;
         b"XLCM", LevelModifier, i32;
         b"XHTW", HeadTrackingWeight, f32;
         b"XFVC", FavorCost, f32;
         b"XALP", Alpha, [u8;2];
         b"XAMC", AmmoCount, u32;
         b"XCNT", ItemCount, i32;
-        b"XCVL", Unknown3, EmptyParser;
+        b"XCVL", Unknown3, RawBytes;
         b"MNAM", PowerComments, ESMString;
         b"XHLT", HealthPercentage, u32;
         b"XMRK", MapMarkerData, EmptyParser; // TODO: Compounded
-        b"FNAM", MM1, EmptyParser;
-        b"FULL", MM2, EmptyParser; // unsure if this is actually FULL
-        b"TNAM", MM3, EmptyParser;
+        b"FNAM", MM1, u8;
+        b"FULL", MM2, LocalizedString;
+        b"TNAM", MM3, RawBytes;
         b"XSPC", SpawnContainer, FormId;
-        b"XOCP", OcculsionPlane, EmptyParser; // Size, Loc, Rot
+        b"XOCP", OcculsionPlane, RawBytes;
         b"XCZC", CurrentZoneCell, FormId;
-        b"XCZA", Unknown4, EmptyParser;
+        b"XCZA", Unknown4, RawBytes;
         b"XASP", AcousticRestriction, FormId;
     ]
 }
@@ -112,4 +112,10 @@ pub struct Spline {
     pub extent_y: f32,
     pub extent_z: f32,
     pub wind: u8
+}
+
+#[derive(Debug, NomLE, PartialEq)]
+pub struct EnableParent {
+    pub parent: FormId,
+    pub flags: u32,
 }

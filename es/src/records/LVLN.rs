@@ -7,7 +7,7 @@ define_record3! {
         EditorId;
         ObjectBounds;
         ModelData;
-        b"LVLO", LeveledObject, EmptyParser; // TODO: 12 bytes - 4 values (same as LVLI?)
+        b"LVLO", LeveledObject, LeveledEntry;
         b"LVLD", ChanceNone, u8;
         b"LVLF", Flags, u8;
         b"LLCT", Count, u8;

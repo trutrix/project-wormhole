@@ -4,6 +4,10 @@ define_record3! {
     "iden": b"BPTD";
     "name": BodyPartData;
     "fields": [
+        b"JNAM", OnCrippleDebris, FormId;
+        b"INAM", OnCrippleBloodImpact, FormId;
+        b"CNAM", OnCrippleImpactDataSet, FormId;
+        b"BNAM", OnCrippleArtObject, FormId;
         EditorId;
         ModelData;
 
@@ -11,10 +15,10 @@ define_record3! {
         b"BPTN", BodyPartName, LocalizedString;
         b"BPNN", BodyPartNode, ESMString;
         b"BPNT", BodyPartVats, ESMString;
-        b"BPND", BodyPartDestruction, u8; // TODO: large struct
+        b"BPND", BodyPartDestruction, RawBytes;
         b"NAM1", LimbReplacementModel, ESMString;
         b"NAM4", GoreTargetBone, ESMString;
-        b"NAM5", ModelInfo, u8; // TODO: unknown
+        b"NAM5", ModelInfo, RawBytes;
         b"ENAM", HitReactionStart, ESMString;
         b"FNAM", HitReactionEnd, ESMString;
         b"DNAM", TwistVariablePrefix, ESMString;

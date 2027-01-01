@@ -6,6 +6,7 @@ pub mod structs;
 pub mod es;
 pub mod consts;
 pub mod groups;
+#[cfg(test)]
 mod tests;
 
 pub use nom_derive::Parse;
@@ -34,6 +35,7 @@ mod dev {
     pub use super::structs::geometry::*;
     pub use super::structs::colors::*;
     pub use super::structs::virtual_machine_adapter::*;
+    pub use super::structs::common::*;
     pub use super::structs::destructible::*;
     pub use super::structs::data::*;
     pub use super::structs::model::*;

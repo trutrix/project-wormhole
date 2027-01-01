@@ -9,11 +9,10 @@ define_record3! {
         b"FPRT", FemaleParentTitle, ESMString;
         b"MCHT", MaleChildTitle, ESMString;
         b"FCHT", FemaleChildTitle, ESMString;
-        b"DATA", Flags, AssociationTypeFlags;
+        b"DATA", Flags, u32;
     ]
 }
 
-#[derive(Debug, NomLE, PartialEq)]
-pub struct AssociationTypeFlags;
+
 
 // Field dump - {FPRT, FCHT, MPRT, MCHT, DATA}

@@ -28,6 +28,29 @@ use crate::model::all::*;
 
 use super::dev::*;
 
+fn invalid_nif(path: &str) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Could not parse {path}"))
+}
+
+/// Split the data after the header into blocks and parse each one
+fn parse_blocks<'a>(header: &NifHeader, mut data: &'a [u8]) -> IResult<&'a [u8], Vec<NifBlock>> {
+    let mut blocks = Vec::new();
+
+    for index in 0..header.block_count as usize {
+        let error = |_| nom::Err::Error(nom::error::Error::new(data, nom::error::ErrorKind::Verify));
+        let block_type = header.get_block_type(index).map_err(error)?.to_string();
+        let size = header.get_block_size(index).map_err(error)?;
+        let (rest, raw) = take(size)(data)?;
+
+        // Any error would point into `raw`, and NifBlock::parse does not return errors
+        let (_, block) = NifBlock::parse(raw, block_type)?;
+        blocks.push(block);
+        data = rest;
+    }
+
+    Ok((data, blocks))
+}
+
 #[derive(Debug)]
 pub struct NifFile {
     pub header: NifHeader,
@@ -46,7 +69,7 @@ impl NifFile {
         file.read_to_end(&mut buf)?;
 
         // Parse nif file
-        let (_, nif) = NifFile::parse(&buf).unwrap();
+        let (_, nif) = NifFile::parse(&buf).map_err(|_| invalid_nif(path))?;
 
         Ok(nif)
     }
@@ -161,31 +184,19 @@ impl Parse<&[u8]> for NifFile {
         // Parse header first
         let (i, header) = NifHeader::parse(i)?;
 
-        // Init block vector
-        let mut blocks = Vec::new();
-
-        // Set data to the rest of the buffer
-        let mut data = i;
-
-        // Parse blocks
-        for index in 0..header.block_count as usize {
-            let (i, raw) =
-                take::<u32, &[u8], nom::error::Error<&[u8]>>(header.block_size_index[index])(data)?;
-            data = i;
-            let (_, block) =
-                NifBlock::parse(raw, header.get_block_type(index).unwrap().to_string())?;
-            blocks.push(block);
-        }
+        let (data, blocks) = parse_blocks(&header, i)?;
 
         // Create nif file structure
         let nif = Self { header, blocks };
 
-        if data.len() != 0 {
-            warn!("Leftover data from NifFile::parse() : {:?}", data.len());
+        // The footer is a list of root block indices
+        let footer: IResult<&[u8], Vec<u32>> = nom::multi::length_count(le_u32, le_u32)(data);
+        if !matches!(footer, Ok((rest, _)) if rest.is_empty()) {
+            warn!("Unexpected footer in NifFile::parse() : {:?} bytes", data.len());
         }
 
-        // Return nif file, and leftover data (should be zero leftover)
-        Ok((i, nif))
+        // Return nif file, and leftover data (the footer)
+        Ok((data, nif))
     }
 }
 
@@ -441,7 +452,7 @@ impl NifFileV3 {
         let mut file = std::fs::File::open(path)?;
         let mut buf = Vec::new();
         file.read_to_end(&mut buf)?;
-        let (_, nif) = NifFileV3::parse(&buf).unwrap();
+        let (_, nif) = NifFileV3::parse(&buf).map_err(|_| invalid_nif(path))?;
         Ok(nif)
     }
 
@@ -1007,22 +1018,8 @@ impl Parse<&[u8]> for NifFileV3 {
 
         //println!("NIF Header: {:#?}", header);
 
-        println!("Parsing NIF v3 file with {} blocks.", header.block_count);
-        let mut raw_blocks = Vec::new();
-        let mut data = i;
+        let (data, raw_blocks) = parse_blocks(&header, i)?;
 
-
-        for index in 0..header.block_count as usize {
-            println!("Parsing block {}/{} as {}", index, header.block_count, header.get_block_type(index).unwrap().to_string());
-            let (i, raw) = nom::bytes::complete::take(header.block_size_index[index])(data)?;
-            data = i;
-            let (_, block) = NifBlock::parse(raw, header.get_block_type(index).unwrap().to_string())?;
-            println!("Parsed block type: {:?}", header.get_block_type(index).unwrap().to_string());
-            raw_blocks.push(block);
-        }
-
-
-        println!("Parsing nodes...");
         let mut nodes = BTreeMap::new();
 
         for (index, block) in raw_blocks.iter().enumerate() {
@@ -1079,7 +1076,7 @@ impl Parse<&[u8]> for NifFileV3 {
         }
 
         Ok((
-            i,
+            data,
             Self {
                 header,
                 raw_blocks,

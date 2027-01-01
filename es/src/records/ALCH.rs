@@ -16,12 +16,21 @@ define_record3! {
         ModelData;
         Keyword;
         PickUpPutDown;
-        b"CUSD", CustomData, u8; // TODO: Find actual type
-        b"DATA", Data, u8; // TODO: Find actual type
-        b"ENIT", EffectData, u8; // TODO: Find actual type
-        b"DNAM", Dynamic, u8; // TODO: Find actual type
-        b"EFID", Effect, u32; // TODO: Find actual type
-        b"EFIT", EffectData2, u8; // TODO: Find actual type
-        b"DEST", DecalData, u8; // TODO: Find actual type
+        b"CUSD", CustomData, FormId;
+        b"DATA", Data, f32;
+        b"ENIT", EffectData, AlchemyEffectData;
+        b"DNAM", Dynamic, LocalizedString;
+        b"EFID", Effect, FormId;
+        b"EFIT", EffectData2, EffectItemData;
+        b"DEST", DecalData, DestructibleHeader;
     ]
+}
+
+#[derive(Debug, NomLE, PartialEq)]
+pub struct AlchemyEffectData {
+    pub value: i32,
+    pub flags: u32,
+    pub addiction: FormId,
+    pub addiction_chance: f32,
+    pub consume_sound: FormId,
 }

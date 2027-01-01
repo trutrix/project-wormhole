@@ -8,7 +8,7 @@ define_record3! {
         ObjectBounds;
         FullName;
         b"CUSD", CraftSound, FormId;
-        b"DATA", AutoCalcValue, u8; // TODO: find actual type
+        b"DATA", AutoCalcValue, u32;
         b"MNAM", ScrapItem, FormId;
         b"GNAM", ModScrapScalar, FormId;
     ]

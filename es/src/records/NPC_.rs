@@ -14,10 +14,10 @@ define_record3! {
         ObjectBounds;
         PreviewTransform;
 
-        b"ACBS", Config, EmptyParser;
-        b"AIDT", AiData, EmptyParser;
-        b"ANAM", FarAwayModel, EmptyParser;
-        b"APPR", AttachParentSlots, EmptyParser;
+        b"ACBS", Config, NpcConfiguration;
+        b"AIDT", AiData, NpcAiData;
+        b"ANAM", FarAwayModel, FormId;
+        b"APPR", AttachParentSlots, Vec<FormId>;
         b"ATKR", AttackRace, FormId;
         b"CNAM", Class, FormId;
         b"CNTO", Item, (FormId, u32);
@@ -45,7 +45,7 @@ define_record3! {
         b"LTPC", LegendaryChance, FormId; // GLOB
         b"LTPT", LegendaryTemplate, FormId;
         b"MRSV", BodyMorphRegionValues, [f32;5]; // TODO: make struct
-        b"MSDK", MorphKeys, Vec<f32>;
+        b"MSDK", MorphKeys, Vec<u32>;
         b"MSDV", MorphValues, Vec<f32>;
         b"MWGT", Weight, [f32;3];
         b"NAM4", HeightMax, f32;
@@ -55,14 +55,14 @@ define_record3! {
         b"NTRM", NativeTerminal, FormId;
         b"OBTE", ObjectCount, u32;
         b"OBTF", ObjectEditorOnly, EmptyParser; // TODO: Always zero, marker?
-        b"OBTS", ObjectTemplateItem, EmptyParser; // TODO: Robust struct
+        b"OBTS", ObjectTemplateItem, ObjectTemplate;
         b"PFRN", PowerArmorStand, FormId; // FURN
         b"PKID", Package, FormId; // PACK
         b"PNAM", HeadParts, FormId;
         b"PRKR", Perk, (FormId, u8); // Perk / level
         b"PRKZ", PerkCount, u32;
         Properties;
-        b"QNAM", TextureLight, ([u32;3], f32);
+        b"QNAM", TextureLight, [f32;4];
         b"RCLR", FollowerElevatorList, FormId; // unverified
         b"RNAM", Race, FormId;
         b"SHRT", ShortName, LocalizedString;
@@ -72,7 +72,7 @@ define_record3! {
         b"SPLO", Effect, FormId;
         b"STCP", AnimationSound, FormId;
         b"STOP", StopMarker, EmptyParser;
-        b"TEND", FaceTintData, EmptyParser; // TODO: Data is 1 or 7 bytes long
+        b"TEND", FaceTintData, NpcTintData;
         b"TETI", FaceTintIndex, [u16;2];
         b"TPLT", DefaultTemplate, FormId;
         b"TPTA", TemplateActors, Vec<FormId>;
@@ -80,4 +80,41 @@ define_record3! {
         b"WNAM", Skin, FormId;
         b"ZNAM", CombatStyle, FormId;
     ]
+}
+
+#[derive(Debug, NomLE, PartialEq)]
+pub struct NpcConfiguration {
+    pub flags: u32,
+    pub xp_value_offset: i16,
+    /// Level, or level multiplier * 1000 if the PC level multiplier flag is set
+    pub level: i16,
+    pub calc_min_level: u16,
+    pub calc_max_level: u16,
+    pub disposition_base: i16,
+    pub template_flags: u16,
+    pub bleedout_override: u16,
+    pub unknown: u16,
+}
+
+#[derive(Debug, NomLE, PartialEq)]
+pub struct NpcAiData {
+    pub aggression: u8,
+    pub confidence: u8,
+    pub energy_level: u8,
+    pub responsibility: u8,
+    pub mood: u8,
+    pub assistance: u8,
+    pub aggro_radius_behavior: u8,
+    pub unused: u8,
+    pub warn: u32,
+    pub warn_or_attack: u32,
+    pub attack: u32,
+    pub no_slow_approach: u32,
+}
+
+#[derive(Debug, NomLE, PartialEq)]
+pub struct NpcTintData {
+    pub value: u8,
+    pub color: Option<[u8; 4]>,
+    pub template_color_index: Option<i16>,
 }

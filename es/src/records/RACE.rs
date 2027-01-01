@@ -4,6 +4,14 @@ define_record3! {
     "iden": b"RACE";
     "name": Race;
     "fields": [
+        b"DATA", Data, RawBytes;
+        b"ANAM", SkeletonModel, ESMString;
+        b"APPR", AttachParentSlots, Vec<FormId>;
+        b"BOD2", BipedBodyTemplate, u32;
+        b"WNAM", Skin, FormId;
+        b"VTCK", Voices, Vec<FormId>;
+        b"SPLO", Effect, FormId;
+        b"SPCT", EffectCount, u32;
         EditorId;
         FullName;
         Description;

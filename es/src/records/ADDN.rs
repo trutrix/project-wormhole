@@ -10,6 +10,12 @@ define_record3! {
         b"DATA", NodeIndex, u32; // TODO: Verify type
         b"SNAM", Sound, FormId;
         b"LNAM", Light, FormId;
-        b"DNAM", AddonData, u8; // TODO: Define data structure
+        b"DNAM", AddonData, AddonNodeData;
     ]
+}
+
+#[derive(Debug, NomLE, PartialEq)]
+pub struct AddonNodeData {
+    pub master_particle_cap: u16,
+    pub flags: u16,
 }

@@ -15,13 +15,22 @@ define_record3! {
         Keyword;
 
         b"DATA", Data, (u32, f32); // Unknown struct
-        b"DNAM", Damage, u8; // TODO create struct for this - refs a projectile or something
-        b"ONAM", ShortName, ESMString; // LocalizedString?
-        b"NAM1", CasingModel, FormId; // Ref?
-        b"NAM2", ModelInfo, u8; // Unknown
+        b"DNAM", Damage, AmmoData;
+        b"ONAM", ShortName, LocalizedString;
+        b"NAM1", CasingModel, ESMString;
+        b"NAM2", ModelInfo, ModelTexture;
         
     ]
 }
 
 
 // Field dump - {MODT, ZNAM, DESC, NAM1, MODL, KWDA, NAM2, OBND, PTRN, FULL, YNAM, ONAM, KSIZ, DATA}
+
+#[derive(Debug, NomLE, PartialEq)]
+pub struct AmmoData {
+    pub projectile: FormId,
+    pub flags: u8,
+    pub unused: [u8; 3],
+    pub damage: f32,
+    pub health: u32,
+}

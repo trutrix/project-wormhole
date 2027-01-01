@@ -1,4 +1,6 @@
 #![allow(unused)]
+mod definitions;
+mod synthetic;
 use std::{
     collections::{HashMap, HashSet},
     fs::{DirEntry, File},
@@ -15,7 +17,7 @@ use std::any::Any;
 use crate::{
     dev::GroupLabel,
     es::{
-        es_object::{ESObject, parse_es_object},
+        es_object::{ESObject, parse_es_object, parse_es_objects},
         es_record::{ESRecord, ESRecordTyped},
         full::ESFull,
         mapped::ESMapped,
@@ -29,14 +31,22 @@ use crate::{
 // Test Parameters
 // ===================================================================================================
 
-const FO4_ESM_PATH: &str =
-    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout 4\\Data\\Fallout4.esm";
-const FO4_DATA_DIR: &str = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout 4\\Data";
+/// The game folders can be changed with the FO4_DATA_DIR and FNV_DATA_DIR environment variables
+fn data_dir(variable: &str, default: &str) -> PathBuf {
+    std::env::var_os(variable).map(PathBuf::from).unwrap_or_else(|| default.into())
+}
 
-const FNV_ESM_PATH: &str =
-    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout New Vegas\\Data\\FalloutNV.esm";
-const FNV_DATA_DIR: &str =
-    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout New Vegas\\Data";
+fn fo4_data_dir() -> PathBuf {
+    data_dir("FO4_DATA_DIR", "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout 4\\Data")
+}
+
+fn fnv_data_dir() -> PathBuf {
+    data_dir("FNV_DATA_DIR", "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fallout New Vegas\\Data")
+}
+
+fn fo4_esm_path() -> PathBuf {
+    fo4_data_dir().join("Fallout4.esm")
+}
 
 const DUMP_TARGET: &str = "ccBGSFO4110-WS_Enclave.esl";
 
@@ -47,8 +57,8 @@ const DUMP_TARGET: &str = "ccBGSFO4110-WS_Enclave.esl";
 #[test]
 #[ignore]
 fn test_all() {
-    test_es_dir(FO4_DATA_DIR);
-    test_es_dir(FNV_DATA_DIR);
+    test_es_dir(fo4_data_dir().to_str().unwrap());
+    test_es_dir(fnv_data_dir().to_str().unwrap());
 }
 
 // ===================================================================================================
@@ -56,7 +66,7 @@ fn test_all() {
 #[test]
 #[ignore]
 fn dump_main() {
-    let file = std::fs::read(FO4_ESM_PATH).unwrap();
+    let file = std::fs::read(fo4_esm_path()).unwrap();
     let esm = ESRaw::parse_as_objects(&file, 1).unwrap().1;
 
     for o in &esm.objects {
@@ -112,7 +122,7 @@ fn dump_main() {
 #[test]
 #[ignore]
 fn test_esm_full() {
-    let data = std::fs::read(FO4_ESM_PATH).unwrap();
+    let data = std::fs::read(fo4_esm_path()).unwrap();
     let esm = ESFull::parse_mt(&data).unwrap().1;
 }
 
@@ -121,7 +131,7 @@ fn test_esm_full() {
 #[cfg(feature = "speedy")]
 #[test]
 fn test_speedy() {
-    let data = std::fs::read(FO4_ESM_PATH).unwrap();
+    let data = std::fs::read(fo4_esm_path()).unwrap();
     let header = ESObject::read_from_buffer(&data).unwrap();
 }
 
@@ -136,9 +146,9 @@ fn test_speedy() {}
 
 #[test]
 fn test_es_object() {
-    let data = std::fs::read(FO4_ESM_PATH).unwrap();
+    let data = std::fs::read(fo4_esm_path()).unwrap();
     let start = std::time::Instant::now();
-    let (i, header) = many0(parse_es_object)(&data).unwrap();
+    let (i, header) = parse_es_objects(&data).unwrap();
     let elapsed = start.elapsed();
     println!("{:#?}", header);
     println!("{:?}", elapsed);

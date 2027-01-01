@@ -2,6 +2,7 @@ use crate::dev::*;
 
 // ====================================================================================================
 
+pub mod check;
 pub mod es_group;
 pub mod es_object;
 pub mod es_record;

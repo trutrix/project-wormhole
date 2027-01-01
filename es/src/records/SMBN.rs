@@ -4,6 +4,7 @@ define_record3! {
     "iden": b"SMBN";
     "name": StoryManagerBranchNode;
     "fields": [
+        b"CITC", ConditionCount, u32;
         EditorId;
         Condition;
         b"SNAM", PreviousSibling, FormId;
@@ -15,5 +16,6 @@ define_record3! {
 
 #[derive(Debug, NomLE, PartialEq)]
 pub struct StoryManagerBranchNodeFlags {
-    // TODO: bitflags
+    pub node_flags: u16,
+    pub quest_flags: u16,
 }

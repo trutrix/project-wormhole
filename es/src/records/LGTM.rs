@@ -5,18 +5,11 @@ define_record3! {
     "name": LightingTemplate;
     "fields": [
         EditorId;
-        b"DALC", DirectionalAmbientLightingColor, LightingDirectionalAmbientLightingColor; // TODO: 32 bytes
+        b"DALC", DirectionalAmbientLightingColor, DirectionalAmbientLighting;
         b"DATA", Data, LightingTemplateData;
     ]
 }
 
 
 #[derive(Debug, NomLE, PartialEq)]
-pub struct LightingTemplateData {
-
-}
-
-#[derive(Debug, NomLE, PartialEq)]
-pub struct LightingDirectionalAmbientLightingColor {
-
-}
+pub struct LightingTemplateData(pub RawBytes);

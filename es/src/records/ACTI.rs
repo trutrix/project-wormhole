@@ -4,6 +4,7 @@ define_record3! {
     "iden": b"ACTI";
     "name": Activator;
     "fields": [
+        b"CITC", ConditionCount, u32;
         EditorId;
         ModelData;
         ObjectBounds;
@@ -19,14 +20,14 @@ define_record3! {
         b"SNAM", SoundLooping, [b"SOUN"];
         
         // Compound destruction fields
-        b"DAMC", DamageResistance, u8; // TODO: Find type
-        b"FNAM", Flags, u8; // TODO: Find type
-        b"FTYP", ForcedLocRefType, u8; // TODO: Find type
-        b"PNAM", MarkerColor, u8; // TODO: Find type
-        b"RADR", RadioReciever, u8;
-        b"STCP", AnimationSound, u8; // TODO: Find type
-        b"VNAM", SoundActivation, u8; // TODO: Find type
-        b"WNAM", WaterType, u8; // TODO: Find type
+        b"DAMC", DamageResistance, Vec<(FormId, u32)>;
+        b"FNAM", Flags, u16;
+        b"FTYP", ForcedLocRefType, FormId;
+        b"PNAM", MarkerColor, Color4;
+        b"RADR", RadioReciever, RadioReceiver;
+        b"STCP", AnimationSound, FormId;
+        b"VNAM", SoundActivation, FormId;
+        b"WNAM", WaterType, FormId;
     ];
     "flags": [
         // Flags - these are just guesses
@@ -48,4 +49,13 @@ define_record3! {
         0x02000000, ChildCanUse;
         0x04000000, NavmeshGround;
     ]
+}
+
+#[derive(Debug, NomLE, PartialEq)]
+pub struct RadioReceiver {
+    pub sound_model: FormId,
+    pub frequency: f32,
+    pub volume: f32,
+    pub starts_active: u8,
+    pub no_signal_static: Option<u8>,
 }

@@ -1,6 +1,6 @@
 use nom_derive::nom::Parser;
 use nom_derive::nom::bytes::complete::tag;
-use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
+use rayon::iter::{IntoParallelIterator, ParallelIterator};
 
 use crate::dev::*;
 use crate::traits::ValidateData;
@@ -73,7 +73,7 @@ impl std::fmt::Display for GroupLabel {
             GroupLabel::CellPersistentChildren(form_id) => write!(f, "CellPersistentChildren({})", form_id),
             GroupLabel::CellTemporaryChildren(form_id) => write!(f, "CellTemporaryChildren({})", form_id),
             GroupLabel::CellVisibleDistantChildren(form_id) => write!(f, "CellVisibleDistantChildren({})", form_id),
-            GroupLabel::Unknown(_) => todo!(),
+            GroupLabel::Unknown(bytes) => write!(f, "Unknown({:?})", bytes),
         }
     }
 }
@@ -121,7 +121,7 @@ impl Parse<&[u8]> for GroupLabel {
             8 => { Ok((i, GroupLabel::CellPersistentChildren(data.into()))) }
             9 => { Ok((i, GroupLabel::CellTemporaryChildren(data.into()))) }
             10 => { Ok((i, GroupLabel::CellVisibleDistantChildren(data.into()))) }
-            _ => { panic!("Unknown group encountered"); Ok((i, GroupLabel::Unknown(data))) }
+            _ => { Ok((i, GroupLabel::Unknown(data))) }
         }
     }
 }
@@ -130,22 +130,15 @@ impl Parse<&[u8]> for GroupLabel {
 
 /// Parse a group header and allocate the next byte slice
 /// 
-/// Debug: panic if not `GRUP` header
+/// Returns an error if this is not a `GRUP` header
 pub fn alloc_group(i: &[u8]) -> IResult<&[u8], (GroupHeader, &[u8])> {
 
     // parse the header, assumed to be for group
     let (i, header) = GroupHeader::parse(i)?;
 
-    // Assert header should be group
-    // If the header is not for a group, it will allocate the chunk incorrectly
-    #[cfg(debug_assertions)]
-    if &header.iden.0 != b"GRUP" {
-        panic!("Invalid group header: {:?}", header.iden);
-    }
-
     // Grab the next byte slice
     // Minus 24 because group headers do not include their own size.
-    let (i, raw) = take(header.size as usize - 24)(i)?;
+    let (i, raw) = take((header.size as usize).saturating_sub(24))(i)?;
     
     Ok((i, (header, raw)))
 }
@@ -165,15 +158,7 @@ impl<'es, T> Parse<&'es[u8]> for Group<T> where T: for<'nom> Parse<&'es[u8]> + S
 
         let (i, (header, data)) = alloc_group(i)?;
         
-        #[cfg(debug_assertions)]
-        let hc = header.clone();
-
-        let (lo, data) = Self::parse_pre_alloc(data, header)?;
-
-        #[cfg(debug_assertions)]
-        if !lo.is_empty() {
-            panic!("Group did not consume its data: {:?}", hc);
-        }
+        let (_, data) = Self::parse_pre_alloc(data, header)?;
 
         Ok((i, data))
     }
@@ -184,31 +169,81 @@ impl<'es, T> Parse<&'es[u8]> for Group<T> where T: for<'nom> Parse<&'es[u8]> + S
 impl<'es, T> Group<T> where T: for<'nom> Parse<&'es[u8]> + Send {
     pub fn parse_pre_alloc(raw: &'es[u8], header: GroupHeader) -> IResult<&'es[u8], Self, nom::error::Error<&'es[u8]>> {
         
-        let mut sub = raw;
-        let mut chunks = Vec::new();
+        let data = split_with_children(raw)?
+            .into_par_iter()
+            .map(|chunk| parse_all(T::parse, chunk))
+            .collect::<Result<Vec<Vec<T>>, _>>()?
+            .into_iter()
+            .flatten()
+            .collect();
 
-        while !sub.is_empty() {
-
-            let (i, next_id) = FourCC::parse(sub)?;
-            let (_, size) = le_u32(i)?;
-
-            if &next_id.0 == b"GRUP" {
-                let (i, chunk) = take(size as usize)(sub)?;
-                chunks.push(chunk);
-                sub = i;
-            } else {
-                let (i, chunk) = take(size as usize + 24)(sub)?;
-                chunks.push(chunk);
-                sub = i;
-            }
-        }
-
-        let data = chunks.par_iter().map(|x| { 
-            T::parse(x).unwrap().1
-        }).collect();
-
-        Ok((sub, Group { header, data }))
+        Ok((&[], Group { header, data }))
     }
+}
+
+// ====================================================================================================
+
+/// Parse until nothing is left. Unlike `many0`, this does not hide an error in the middle.
+pub fn parse_all<'es, T>(
+    parser: impl Fn(&'es[u8]) -> IResult<&'es[u8], T>,
+    mut i: &'es[u8]
+) -> Result<Vec<T>, nom::Err<nom::error::Error<&'es[u8]>>> {
+    let mut items = Vec::new();
+
+    while !i.is_empty() {
+        let (rest, item) = parser(i)?;
+        if rest.len() == i.len() {
+            return Err(nom::Err::Error(nom::error::Error::new(i, nom::error::ErrorKind::Many0)));
+        }
+        items.push(item);
+        i = rest;
+    }
+
+    Ok(items)
+}
+
+// ====================================================================================================
+
+/// Split raw group data into slices that can be parsed on different threads.
+///
+/// A record and the group with its children stay in the same slice.
+fn split_with_children(raw: &[u8]) -> Result<Vec<&[u8]>, nom::Err<nom::error::Error<&[u8]>>> {
+    let objects = crate::es::es_object::split_objects(raw)?;
+    let mut chunks: Vec<&[u8]> = Vec::with_capacity(objects.len());
+    let mut start = 0;
+    let mut end = 0;
+    let mut last_form_id = None;
+
+    for object in objects {
+        let is_child = if object.starts_with(b"GRUP") {
+            let (_, header) = GroupHeader::parse(object)?;
+            let parent = match header.label {
+                GroupLabel::WorldChildren(id)
+                | GroupLabel::CellChildren(id)
+                | GroupLabel::TopicChildren(id)
+                | GroupLabel::CellVisibleDistantChildren(id) => Some(id),
+                _ => None
+            };
+            let is_child = parent.is_some() && parent == last_form_id;
+            last_form_id = None;
+            is_child
+        } else {
+            last_form_id = Some(RecordHeader::parse(object)?.1.form_id);
+            false
+        };
+
+        if !is_child && end > start {
+            chunks.push(&raw[start..end]);
+            start = end;
+        }
+        end += object.len();
+    }
+
+    if end > start {
+        chunks.push(&raw[start..end]);
+    }
+
+    Ok(chunks)
 }
 
 // ====================================================================================================

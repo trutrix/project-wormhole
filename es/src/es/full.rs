@@ -16,16 +16,9 @@ impl ESFull {
 
         let (_, header) = FileHeader::parse(chunks[0].data)?;
 
-        let groups = chunks.par_iter().skip(1).map(|x| {
-            let (_, header) = GroupHeader::parse(x.data).unwrap();
-            
-            if let Ok((_, g)) = TopGroup::parse(x.data) {
-                g
-            } else {
-                panic!("Failed parsing group: {:?}", header);
-            }
-        }).collect();
-
+        let groups = chunks.par_iter().skip(1)
+            .map(|chunk| TopGroup::parse(chunk.data).map(|(_, group)| group))
+            .collect::<Result<Vec<_>, _>>()?;
 
         Ok((i, Self { header, groups}))
 
@@ -33,8 +26,8 @@ impl ESFull {
 
     pub fn parse(i: &[u8]) -> IResult<&[u8], Self> {
         let (i, header) = FileHeader::parse(i)?;
-        let (i, groups) = many0(TopGroup::parse)(i)?;
-        Ok((i, Self { header, groups}))
+        let groups = parse_all(TopGroup::parse, i)?;
+        Ok((&[], Self { header, groups}))
     }
 
     

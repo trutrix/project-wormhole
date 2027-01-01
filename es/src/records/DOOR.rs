@@ -4,6 +4,7 @@ define_record3! {
     "iden": b"DOOR";
     "name": Door;
     "fields": [
+        b"NTRM", NativeTerminal, FormId;
         EditorId;
         ModelData;
         ObjectBounds;

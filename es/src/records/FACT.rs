@@ -16,7 +16,7 @@ define_record3! {
         b"CITC", ConditionCount, u32;
         b"CRVA", CrimeValues, FactionCrimeValues;
         b"RNAM", Ranks, Vec<FormId>; // Unsure if list or single
-        b"PLVD", Location, FactionLocation;
+        b"PLVD", Location, PackageLocation;
     ]
 }
 
@@ -64,10 +64,3 @@ pub struct FactionCrimeValues {
 }
 
 // 16 bytes - 4 values
-#[derive(Debug, NomLE, PartialEq, Eq)]
-pub struct FactionLocation {
-    pub type_: u32,
-    pub unknown: u32,
-    pub radius: u32,
-    pub collection_index: u32
-}

@@ -7,11 +7,9 @@ define_record3! {
         EditorId;
         ModelData;
         b"DATA", Data, MaterialObjectData;
-        b"DNAM", PropertyData, EmptyParser; // TODO: unknown, strange sizes - may be binary
+        b"DNAM", PropertyData, RawBytes;
     ]
 }
 
 #[derive(Debug, NomLE, PartialEq)]
-pub struct MaterialObjectData {
-    // TODO: fill out
-}
+pub struct MaterialObjectData(pub RawBytes);

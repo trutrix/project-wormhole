@@ -1,11 +1,13 @@
 use std::{collections::HashMap, fs::File, io::Read};
 
-use crate::{dev::*, es::{ESMError, full::ESFull, raw::ESRaw}, groups::prelude::TopGroup, prelude::{FormIdTrait, MapContents}, records::{SingleRecord, all::FileHeader}};
+use crate::{dev::*, es::{ESMError, full::ESFull, raw::ESRaw}, groups::prelude::{CellChildItem, QuestChild, TopGroup}, prelude::{FormIdTrait, MapContents}, records::{SingleRecord, all::{Cell, FileHeader}}};
 
 
 pub struct ESMapped {
     pub header: FileHeader,
     pub indices: HashMap<FormId, SingleRecord>,
+    /// Top level groups that were skipped because they have no definition
+    pub unhandled: Vec<GroupLabel>,
 }
 
 // ================================================================================
@@ -31,6 +33,7 @@ impl From<ESFull> for ESMapped {
         
         let header = value.header;
         let mut indices = HashMap::new();
+        let mut unhandled = Vec::new();
 
         fn iter_insert_records<T: FormIdTrait + Into<SingleRecord>>(indices: &mut HashMap<FormId, SingleRecord>, records: Vec<T>) {
             for record in records {
@@ -40,10 +43,32 @@ impl From<ESFull> for ESMapped {
             }
         }
 
+        /// Insert a cell, and everything placed in it as separate records
+        fn insert_cell(indices: &mut HashMap<FormId, SingleRecord>, mut cell: Cell) {
+            if let Some(children) = cell.children.take() {
+                let items = children.persistent_children.into_iter().flat_map(|c| c.children)
+                    .chain(children.temporary_children.into_iter().flat_map(|c| c.children))
+                    .chain(children.visible_distant_children.into_iter().flat_map(|c| c.data));
+
+                for item in items {
+                    match item {
+                        CellChildItem::ItemReference(r) => iter_insert_records(indices, vec![r]),
+                        CellChildItem::Landscape(r) => iter_insert_records(indices, vec![r]),
+                        CellChildItem::ActorReference(r) => iter_insert_records(indices, vec![r]),
+                        CellChildItem::NavigationMesh(r) => iter_insert_records(indices, vec![r]),
+                        CellChildItem::PlayerHazard(r) => iter_insert_records(indices, vec![r]),
+                        CellChildItem::PlacedGrenade(r) => iter_insert_records(indices, vec![r]),
+                        CellChildItem::PlacedMissle(r) => iter_insert_records(indices, vec![r]),
+                        CellChildItem::Unhandled(_) => {}
+                    }
+                }
+            }
+            iter_insert_records(indices, vec![cell]);
+        }
 
         for group in value.groups {
             match group {
-                TopGroup::Unhandled(group_vec) => { panic!("Unhandled group: {:?}", group_vec.header.label ) },
+                TopGroup::Unhandled(group_vec) => unhandled.push(group_vec.header.label),
                 TopGroup::AACT(group_vec) => iter_insert_records(&mut indices, group_vec.data),
                 TopGroup::ACTI(group_vec) => iter_insert_records(&mut indices, group_vec.data),
                 TopGroup::ADDN(group_vec) => iter_insert_records(&mut indices, group_vec.data),
@@ -63,7 +88,11 @@ impl From<ESFull> for ESMapped {
                 TopGroup::BOOK(group_vec) => iter_insert_records(&mut indices, group_vec.data),
                 TopGroup::BPTD(group_vec) => iter_insert_records(&mut indices, group_vec.data),
                 TopGroup::CAMS(group_vec) => iter_insert_records(&mut indices, group_vec.data),
-                //TopGroup::CELL(group_vec) => iter_insert_records(&mut indices, group_vec.data),
+                TopGroup::CELL(group) => {
+                    for cell in group.data.into_iter().flat_map(|b| b.data).flat_map(|b| b.data) {
+                        insert_cell(&mut indices, cell);
+                    }
+                },
                 TopGroup::CLAS(group_vec) => iter_insert_records(&mut indices, group_vec.data),
                 TopGroup::CLFM(group_vec) => iter_insert_records(&mut indices, group_vec.data),
                 TopGroup::CLMT(group_vec) => iter_insert_records(&mut indices, group_vec.data),
@@ -138,7 +167,23 @@ impl From<ESFull> for ESMapped {
                 TopGroup::PERK(group_vec) => iter_insert_records(&mut indices, group_vec.data),
                 TopGroup::PKIN(group_vec) => iter_insert_records(&mut indices, group_vec.data),
                 TopGroup::PROJ(group_vec) => iter_insert_records(&mut indices, group_vec.data),
-                // TopGroup::QUST(group_vec) => iter_insert_records(&mut indices, group_vec.data),
+                TopGroup::QUST(group) => {
+                    for mut quest in group.data {
+                        for child in quest.children.take().into_iter().flat_map(|c| c.data) {
+                            match child {
+                                QuestChild::Dialog(mut dialog) => {
+                                    let responses = dialog.children.take().into_iter().flat_map(|c| c.data).collect();
+                                    iter_insert_records(&mut indices, responses);
+                                    iter_insert_records(&mut indices, vec![dialog]);
+                                },
+                                QuestChild::DialogBranch(branch) => iter_insert_records(&mut indices, vec![branch]),
+                                QuestChild::Scene(scene) => iter_insert_records(&mut indices, vec![scene]),
+                                QuestChild::Unhandled(_) => {}
+                            }
+                        }
+                        iter_insert_records(&mut indices, vec![quest]);
+                    }
+                },
                 TopGroup::RACE(group_vec) => iter_insert_records(&mut indices, group_vec.data),
                 TopGroup::REGN(group_vec) => iter_insert_records(&mut indices, group_vec.data),
                 TopGroup::RELA(group_vec) => iter_insert_records(&mut indices, group_vec.data),
@@ -167,14 +212,24 @@ impl From<ESFull> for ESMapped {
                 TopGroup::VTYP(group_vec) => iter_insert_records(&mut indices, group_vec.data),
                 TopGroup::WATR(group_vec) => iter_insert_records(&mut indices, group_vec.data),
                 TopGroup::WEAP(group_vec) => iter_insert_records(&mut indices, group_vec.data),
-                // TopGroup::WRLD(group_vec) => iter_insert_records(&mut indices, group_vec.data),
+                TopGroup::WRLD(group) => {
+                    for mut world in group.data {
+                        if let Some(children) = world.children.take() {
+                            let exterior = children.blocks.into_iter().flat_map(|b| b.data).flat_map(|b| b.data);
+                            for cell in children.cell.into_iter().chain(exterior) {
+                                insert_cell(&mut indices, cell);
+                            }
+                        }
+                        iter_insert_records(&mut indices, vec![world]);
+                    }
+                },
                 TopGroup::WTHR(group_vec) => iter_insert_records(&mut indices, group_vec.data),
                 TopGroup::ZOOM(group_vec) => iter_insert_records(&mut indices, group_vec.data),
                 _=> {}
             }
         }
 
-        Self { header, indices }
+        Self { header, indices, unhandled }
     }
 }
 

@@ -119,7 +119,8 @@ pub enum NifBlock {
     BHKNPCollisionObject(BHKNPCollisionObject),
     BHKPhysicsSystem(BHKPhysicsSystem),
     BHKRagdollSystem(BHKRagdollSystem),
-    Unhandled
+    /// A block with no definition, or one that did not match it
+    Unhandled { block_type: String, data: Vec<u8> }
 }
 impl std::fmt::Debug for NifBlock {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -237,181 +238,93 @@ impl std::fmt::Debug for NifBlock {
             NifBlock::BHKNPCollisionObject(_) => write!(f, "BHKNPCollisionObject"),
             NifBlock::BHKPhysicsSystem(_) => write!(f, "BHKPhysicsSystem"),
             NifBlock::BHKRagdollSystem(_) => write!(f, "BHKRagdollSystem"),
-            NifBlock::Unhandled => write!(f, "Unhandled"),
+            NifBlock::Unhandled { block_type, data } => write!(f, "Unhandled({}, {} bytes)", block_type, data.len()),
         }
     }
 }
 
 
+/// Parse a whole block, and warn if its definition does not cover all of it
+fn parse_block<'a, T: Parse<&'a [u8]>>(i: &'a [u8], block_type: &str) -> IResult<&'a [u8], T> {
+    let (i, block) = T::parse_le(i)?;
+    if !i.is_empty() {
+        warn!("{} bytes left over after parsing {}", i.len(), block_type);
+    }
+    Ok((i, block))
+}
+
 impl NifBlock {
+    /// Never fails: a block that is unknown or does not match its definition becomes
+    /// [NifBlock::Unhandled], so the rest of the file can still be used.
     pub fn parse(i: &[u8], block_type: String) -> IResult<&[u8], Self> {
-        match block_type.as_str() {
-            "NiNode" => {
-                let (i, result) = NiNode::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing NiNode", i.len());
-                }
-                Ok((i, NifBlock::NiNode(result)))
+        match Self::parse_known(i, &block_type) {
+            Some(Ok(result)) => Ok(result),
+            Some(Err(_)) => {
+                warn!("Could not parse {} ({} bytes)", block_type, i.len());
+                Ok((&i[i.len()..], NifBlock::Unhandled { block_type, data: i.to_vec() }))
             }
-
-            "BSTriShape" => {
-                let (i, result) = BSTriShape::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing BSTriShape", i.len());
-                }
-                Ok((i, NifBlock::BSTriShape(result)))
-            }
-
-            "BSSubIndexTriShape" => {
-                let (i, result) = BSSubIndexTriShape::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing BSSubIndexTriShape", i.len());
-                }
-                Ok((i, NifBlock::BSSubIndexTriShape(result)))
-            }
-
-            "BSShaderTextureSet" => {
-                let (i, result) = BSShaderTextureSet::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing BSShaderTextureSet", i.len());
-                }
-                Ok((i, NifBlock::BSShaderTextureSet(result)))
-            }
-
-            "NiDefaultAVObjectPalette" => {
-                let (i, result) = NiDefaultAVObjectPalette::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing NiDefaultAVObjectPalette", i.len());
-                }
-                Ok((i, NifBlock::NiDefaultAVObjectPalette(result)))
-            }
-
-            "BSXFlags" => {
-                let (i, result) = BSXFlags::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing BSXFlags", i.len());
-                }
-                Ok((i, NifBlock::BSXFlags(result)))
-            }
-
-            "BSBehaviorGraphExtraData" => {
-                let (i, result) = BSBehaviorGraphExtraData::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing BSBehaviorGraphExtraData", i.len());
-                }
-                Ok((i, NifBlock::BSBehaviorGraphExtraData(result)))
-            }
-
-            "NiControllerManager" => {
-                let (i, result) = NiControllerManager::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing NiControllerManager", i.len());
-                }
-                Ok((i, NifBlock::NiControllerManager(result)))
-            }
-
-            "NiMultiTargetTransformController" => {
-                let (i, result) = NiMultiTargetTransformController::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing NiMultiTargetTransformController", i.len());
-                }
-                Ok((i, NifBlock::NiMultiTargetTransformController(result)))
-            }
-
-            "NiControllerSequence" => {
-                let (i, result) = NiControllerSequence::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing NiControllerSequence", i.len());
-                }
-                Ok((i, NifBlock::NiControllerSequence(result)))
-            }
-
-            "NiFloatInterpolator" => {
-                let (i, result) = NiFloatInterpolator::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing NiFloatInterpolator", i.len());
-                }
-                Ok((i, NifBlock::NiFloatInterpolator(result)))
-            }
-
-            "NiFloatData" => {
-                let (i, result) = NiFloatData::parse(i)?;
-                //debug!("NiFloatData: {:?}", result);
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing NiFloatData", i.len());
-                }
-                Ok((i, NifBlock::NiFloatData(result)))
-            }
-
-            "BSLightingShaderPropertyFloatController" => {
-                let (i, result) = BSLightingShaderPropertyFloatController::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing BSLightingShaderPropertyFloatController", i.len());
-                }
-                Ok((i, NifBlock::BSLightingShaderPropertyFloatController(result)))
-            }
-
-            "NiBlendFloatInterpolator" => {
-                let (i, result) = NiBlendFloatInterpolator::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing NiBlendFloatInterpolator", i.len());
-                }
-                Ok((i, NifBlock::NiBlendFloatInterpolator(result)))
-            }
-
-            "NiTextKeyExtraData" => {
-                let (i, result) = NiTextKeyExtraData::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing NiTextKeyExtraData", i.len());
-                }
-                Ok((i, NifBlock::NiTextKeyExtraData(result)))
-            }
-
-            "BSLightingShaderProperty" => {
-                let (i, result) = BSLightingShaderProperty::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing BSLightingShaderProperty", i.len());
-                }
-                Ok((i, NifBlock::BSLightingShaderProperty(result)))
-            }
-
-            "BSEffectShaderProperty" => {
-                let (i, result) = BSEffectShaderProperty::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing BSEffectShaderProperty", i.len());
-                }
-                Ok((i, NifBlock::BSEffectShaderProperty(result)))
-            }
-
-            "BSSkin::Instance" => {
-                let (i, result) = BSSkinInstance::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing BSSkin::Instance", i.len());
-                }
-                Ok((i, NifBlock::BSSkinInstance(result)))
-            }
-
-            "BSSkin::BoneData" => {
-                let (i, result) = BSSkinBoneData::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing BSSkin::BoneData", i.len());
-                }
-                Ok((i, NifBlock::BSSkinBoneData(result)))
-            }
-
-            "NiAlphaProperty" => {
-                let (i, result) = NiAlphaProperty::parse(i)?;
-                if i.len() > 0 {
-                    warn!("{} bytes left over after parsing NiAlphaProperty", i.len());
-                }
-                Ok((i, NifBlock::NiAlphaProperty(result)))
-            }
-
-            _ => {
-                //debug!("Unhandled block type: {}", block_type);
-                Ok((i, NifBlock::Unhandled))
-            }
+            None => Ok((&i[i.len()..], NifBlock::Unhandled { block_type, data: i.to_vec() }))
         }
+    }
+
+    /// If there is a definition for this type of block
+    pub fn is_defined(block_type: &str) -> bool {
+        Self::parse_known(&[], block_type).is_some()
+    }
+
+    fn parse_known<'a>(i: &'a [u8], block_type: &str) -> Option<IResult<&'a [u8], Self>> {
+        Some(match block_type {
+            // These all have the same layout. The header still has the exact type.
+            "NiNode" | "BSFadeNode" | "BSLeafAnimNode" | "BSFaceGenNiNode" => parse_block::<NiNode>(i, block_type).map(|(i, block)| (i, NifBlock::NiNode(block))),
+            "BSTriShape" => parse_block::<BSTriShape>(i, block_type).map(|(i, block)| (i, NifBlock::BSTriShape(block))),
+            "BSSubIndexTriShape" => parse_block::<BSSubIndexTriShape>(i, block_type).map(|(i, block)| (i, NifBlock::BSSubIndexTriShape(block))),
+            "BSShaderTextureSet" => parse_block::<BSShaderTextureSet>(i, block_type).map(|(i, block)| (i, NifBlock::BSShaderTextureSet(block))),
+            "NiDefaultAVObjectPalette" => parse_block::<NiDefaultAVObjectPalette>(i, block_type).map(|(i, block)| (i, NifBlock::NiDefaultAVObjectPalette(block))),
+            "BSXFlags" => parse_block::<BSXFlags>(i, block_type).map(|(i, block)| (i, NifBlock::BSXFlags(block))),
+            "BSBehaviorGraphExtraData" => parse_block::<BSBehaviorGraphExtraData>(i, block_type).map(|(i, block)| (i, NifBlock::BSBehaviorGraphExtraData(block))),
+            "NiControllerManager" => parse_block::<NiControllerManager>(i, block_type).map(|(i, block)| (i, NifBlock::NiControllerManager(block))),
+            "NiMultiTargetTransformController" => parse_block::<NiMultiTargetTransformController>(i, block_type).map(|(i, block)| (i, NifBlock::NiMultiTargetTransformController(block))),
+            "NiControllerSequence" => parse_block::<NiControllerSequence>(i, block_type).map(|(i, block)| (i, NifBlock::NiControllerSequence(block))),
+            "NiFloatInterpolator" => parse_block::<NiFloatInterpolator>(i, block_type).map(|(i, block)| (i, NifBlock::NiFloatInterpolator(block))),
+            "NiFloatData" => parse_block::<NiFloatData>(i, block_type).map(|(i, block)| (i, NifBlock::NiFloatData(block))),
+            "BSLightingShaderPropertyFloatController" => parse_block::<BSLightingShaderPropertyFloatController>(i, block_type).map(|(i, block)| (i, NifBlock::BSLightingShaderPropertyFloatController(block))),
+            "NiBlendFloatInterpolator" => parse_block::<NiBlendFloatInterpolator>(i, block_type).map(|(i, block)| (i, NifBlock::NiBlendFloatInterpolator(block))),
+            "NiTextKeyExtraData" => parse_block::<NiTextKeyExtraData>(i, block_type).map(|(i, block)| (i, NifBlock::NiTextKeyExtraData(block))),
+            "BSLightingShaderProperty" => parse_block::<BSLightingShaderProperty>(i, block_type).map(|(i, block)| (i, NifBlock::BSLightingShaderProperty(block))),
+            "BSEffectShaderProperty" => parse_block::<BSEffectShaderProperty>(i, block_type).map(|(i, block)| (i, NifBlock::BSEffectShaderProperty(block))),
+            "BSSkin::Instance" => parse_block::<BSSkinInstance>(i, block_type).map(|(i, block)| (i, NifBlock::BSSkinInstance(block))),
+            "BSSkin::BoneData" => parse_block::<BSSkinBoneData>(i, block_type).map(|(i, block)| (i, NifBlock::BSSkinBoneData(block))),
+            "NiAlphaProperty" => parse_block::<NiAlphaProperty>(i, block_type).map(|(i, block)| (i, NifBlock::NiAlphaProperty(block))),
+            "BSClothExtraData" => parse_block::<BSClothExtraData>(i, block_type).map(|(i, block)| (i, NifBlock::BSClothExtraData(block))),
+            "NiBinaryExtraData" => parse_block::<NiBinaryExtraData>(i, block_type).map(|(i, block)| (i, NifBlock::NiBinaryExtraData(block))),
+            "NiStringExtraData" => parse_block::<NiStringExtraData>(i, block_type).map(|(i, block)| (i, NifBlock::NiStringExtraData(block))),
+            "NiStringsExtraData" => parse_block::<NiStringsExtraData>(i, block_type).map(|(i, block)| (i, NifBlock::NiStringsExtraData(block))),
+            "BSBound" => parse_block::<BSBound>(i, block_type).map(|(i, block)| (i, NifBlock::BSBound(block))),
+            "BSMultiBound" => parse_block::<BSMultiBound>(i, block_type).map(|(i, block)| (i, NifBlock::BSMultiBound(block))),
+            "BSMultiBoundAABB" => parse_block::<BSMultiBoundAABB>(i, block_type).map(|(i, block)| (i, NifBlock::BSMultiBoundAABB(block))),
+            "BSMultiBoundOBB" => parse_block::<BSMultiBoundOBB>(i, block_type).map(|(i, block)| (i, NifBlock::BSMultiBoundOBB(block))),
+            "BSMultiBoundNode" => parse_block::<BSMultiBoundNode>(i, block_type).map(|(i, block)| (i, NifBlock::BSMultiBoundNode(block))),
+            "BSOrderedNode" => parse_block::<BSOrderedNode>(i, block_type).map(|(i, block)| (i, NifBlock::BSOrderedNode(block))),
+            "BSValueNode" => parse_block::<BSValueNode>(i, block_type).map(|(i, block)| (i, NifBlock::BSValueNode(block))),
+            "NiBillboardNode" => parse_block::<NiBillboardNode>(i, block_type).map(|(i, block)| (i, NifBlock::NiBillboardNode(block))),
+            "NiSwitchNode" => parse_block::<NiSwitchNode>(i, block_type).map(|(i, block)| (i, NifBlock::NiSwitchNode(block))),
+            "BSMeshLODTriShape" => parse_block::<BSMeshLODTriShape>(i, block_type).map(|(i, block)| (i, NifBlock::BSMeshLODTriShape(block))),
+            "NiPoint3Interpolator" => parse_block::<NiPoint3Interpolator>(i, block_type).map(|(i, block)| (i, NifBlock::NiPoint3Interpolator(block))),
+            "NiBoolInterpolator" => parse_block::<NiBoolInterpolator>(i, block_type).map(|(i, block)| (i, NifBlock::NiBoolInterpolator(block))),
+            "NiBoolTimelineInterpolator" => parse_block::<NiBoolTimelineInterpolator>(i, block_type).map(|(i, block)| (i, NifBlock::NiBoolTimelineInterpolator(block))),
+            "NiTransformInterpolator" => parse_block::<NiTransformInterpolator>(i, block_type).map(|(i, block)| (i, NifBlock::NiTransformInterpolator(block))),
+            "NiTransformController" => parse_block::<NiTransformController>(i, block_type).map(|(i, block)| (i, NifBlock::NiTransformController(block))),
+            "NiVisController" => parse_block::<NiVisController>(i, block_type).map(|(i, block)| (i, NifBlock::NiVisController(block))),
+            "BSLightingShaderPropertyColorController" => parse_block::<BSLightingShaderPropertyColorController>(i, block_type).map(|(i, block)| (i, NifBlock::BSLightingShaderPropertyColorController(block))),
+            "BSEffectShaderPropertyColorController" => parse_block::<BSEffectShaderPropertyColorController>(i, block_type).map(|(i, block)| (i, NifBlock::BSEffectShaderPropertyColorController(block))),
+            "BSConnectPoint::Children" => parse_block::<BSConnectPointChildren>(i, block_type).map(|(i, block)| (i, NifBlock::BSConnectPointChildren(block))),
+            "BSConnectPoint::Parents" => parse_block::<BSConnectPointParents>(i, block_type).map(|(i, block)| (i, NifBlock::BSConnectPointParents(block))),
+            "bhkNPCollisionObject" => parse_block::<BHKNPCollisionObject>(i, block_type).map(|(i, block)| (i, NifBlock::BHKNPCollisionObject(block))),
+            "bhkPhysicsSystem" => parse_block::<BHKPhysicsSystem>(i, block_type).map(|(i, block)| (i, NifBlock::BHKPhysicsSystem(block))),
+            "bhkRagdollSystem" => parse_block::<BHKRagdollSystem>(i, block_type).map(|(i, block)| (i, NifBlock::BHKRagdollSystem(block))),
+            "BSEffectShaderPropertyFloatController" => parse_block::<BSEffectShaderPropertyFloatController>(i, block_type).map(|(i, block)| (i, NifBlock::BSEffectShaderPropertyFloatController(block))),
+            _ => return None
+        })
     }
 
     pub fn as_node(&self) -> Result<&NiNode, String> {
@@ -441,21 +354,30 @@ pub struct BSBlastNode {
 pub struct BSBoneLODExtraData {
     // TODO
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BSBound {
-    // TODO
+    pub name: u32,
+    pub center: BSVec3,
+    pub dimensions: BSVec3,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BSClothExtraData {
-    // TODO
+    pub name: u32,
+    #[nom(LengthCount = "le_u32")]
+    pub data: Vec<u8>,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BSConnectPointChildren {
-    // TODO
+    pub name: u32,
+    pub skinned: u8,
+    #[nom(LengthCount = "le_u32")]
+    pub points: Vec<SizedString32>,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BSConnectPointParents {
-    // TODO
+    pub name: u32,
+    #[nom(LengthCount = "le_u32")]
+    pub points: Vec<ConnectPoint>,
 }
 #[derive(Debug)]
 pub struct BSDamageStage {
@@ -487,9 +409,10 @@ pub struct BSEffectShaderProperty {
     pub environment_map_scale: f32,
 }
 
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BSEffectShaderPropertyColorController {
-    // TODO
+    pub parent: NiSingleInterpController,
+    pub controlled_color: u32,
 }
 
 #[derive(Debug)]
@@ -559,9 +482,10 @@ pub struct Fallout4ShaderPropertyFlags2 {
     pub raw_flags: u32
 }
 
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BSLightingShaderPropertyColorController {
-    // TODO
+    pub parent: NiSingleInterpController,
+    pub controlled_color: u32,
 }
 #[derive(Debug, NomLE)]
 pub struct BSLightingShaderPropertyFloatController {
@@ -572,33 +496,43 @@ pub struct BSLightingShaderPropertyFloatController {
 pub struct BSMasterParticleSystem {
     // TODO
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BSMeshLODTriShape {
-    // TODO
+    pub bs_tri_shape: BSTriShape,
+    pub lod0_size: u32,
+    pub lod1_size: u32,
+    pub lod2_size: u32,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BSMultiBound {
-    // TODO
+    pub data: u32,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BSMultiBoundAABB {
-    // TODO
+    pub position: BSVec3,
+    pub extent: BSVec3,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BSMultiBoundNode {
-    // TODO
+    pub node: NiNode,
+    pub multi_bound: u32,
+    pub culling_mode: u32,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BSMultiBoundOBB {
-    // TODO
+    pub center: BSVec3,
+    pub size: BSVec3,
+    pub rotation: BSMatrix3,
 }
 #[derive(Debug)]
 pub struct BSNiAlphaPropertyTestRefController {
     // TODO
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BSOrderedNode {
-    // TODO
+    pub node: NiNode,
+    pub alpha_sort_bound: BSVec4,
+    pub static_bound: u8,
 }
 #[derive(Debug)]
 pub struct BSPSysInheritVelocityModifier {
@@ -652,9 +586,11 @@ pub struct BSTreeNode {
     // TODO
 }
 
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BSValueNode {
-    // TODO
+    pub node: NiNode,
+    pub value: u32,
+    pub value_node_flags: u8,
 }
 #[derive(Debug)]
 pub struct BSWaterShaderProperty {
@@ -670,13 +606,16 @@ pub struct BSXFlags {
     pub integer_data: u32
 }
 
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct NiBillboardNode {
-    // TODO
+    pub node: NiNode,
+    pub billboard_mode: u16,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct NiBinaryExtraData {
-    // TODO
+    pub name: u32,
+    #[nom(LengthCount = "le_u32")]
+    pub data: Vec<u8>,
 }
 #[derive(Debug)]
 pub struct NiBlendBoolInterpolator {
@@ -691,13 +630,15 @@ pub struct NiBlendPoint3Interpolator {
 pub struct NiBoolData {
     // TODO
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct NiBoolInterpolator {
-    // TODO
+    pub value: u8,
+    pub data: u32,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct NiBoolTimelineInterpolator {
-    // TODO
+    pub value: u8,
+    pub data: u32,
 }
 #[derive(Debug)]
 pub struct NiCamera {
@@ -776,6 +717,12 @@ pub struct KeyGroup {
 impl Parse<&[u8]> for KeyGroup {
     fn parse(i: &[u8]) -> IResult<&[u8], Self, nom::error::Error<&[u8]>> {
         let (i, num_keys) = le_u32(i)?;
+
+        // The key type is only stored if there are keys
+        if num_keys == 0 {
+            return Ok((i, KeyGroup { num_keys, key_type: KeyType::LinearKey, keys: Vec::new() }));
+        }
+
         let (i, key_type) = KeyType::parse(i)?;
         
         let mut data = i;
@@ -972,9 +919,10 @@ pub struct NiParticleSystem {
 pub struct NiPathInterpolator {
     // TODO
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct NiPoint3Interpolator {
-    // TODO
+    pub value: BSVec3,
+    pub data: u32,
 }
 #[derive(Debug)]
 pub struct NiPointLight {
@@ -984,45 +932,59 @@ pub struct NiPointLight {
 pub struct NiPosData {
     // TODO
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct NiStringExtraData {
-    // TODO
+    pub name: u32,
+    pub value: u32,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct NiStringsExtraData {
-    // TODO
+    pub name: u32,
+    #[nom(LengthCount = "le_u32")]
+    pub values: Vec<SizedString32>,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct NiSwitchNode {
-    // TODO
+    pub node: NiNode,
+    pub switch_node_flags: u16,
+    pub index: u32,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct NiTransformController {
-    // TODO
+    pub parent: NiSingleInterpController,
 }
 #[derive(Debug)]
 pub struct NiTransformData {
     // TODO
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct NiTransformInterpolator {
-    // TODO
+    pub translation: BSVec3,
+    /// Stored in w, x, y, z order
+    pub rotation: [f32; 4],
+    pub scale: f32,
+    pub data: u32,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct NiVisController {
-    // TODO
+    pub parent: NiSingleInterpController,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BHKNPCollisionObject {
-    // TODO
+    pub target: u32,
+    pub flags: u16,
+    pub data: u32,
+    pub body_id: u32,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BHKPhysicsSystem {
-    // TODO
+    #[nom(LengthCount = "le_u32")]
+    pub data: Vec<u8>,
 }
-#[derive(Debug)]
+#[derive(Debug, NomLE)]
 pub struct BHKRagdollSystem {
-    // TODO
+    #[nom(LengthCount = "le_u32")]
+    pub data: Vec<u8>,
 }
 
 
@@ -1089,28 +1051,29 @@ pub struct InterpBlendItem {
     pub ease_spinner: f32
 }
 
-#[derive(Debug)]
-pub struct NiTextKeyExtraData {
-    pub name: u32,
-    pub text_keys: Vec<Key>
+/// A named moment in an animation
+#[derive(Debug, NomLE)]
+pub struct TextKey {
+    pub time: f32,
+    /// Index into the strings of the header
+    pub value: u32
 }
 
-impl Parse<&[u8]> for NiTextKeyExtraData {
-    fn parse(i: &[u8]) -> IResult<&[u8], Self, nom::error::Error<&[u8]>> {
-        let (i, name) = le_u32(i)?;
-        let (i, key_count) = le_u32(i)?;
-        
-        let mut data = i;
-        let mut text_keys = Vec::new();
+#[derive(Debug, NomLE)]
+pub struct NiTextKeyExtraData {
+    pub name: u32,
+    #[nom(LengthCount = "le_u32")]
+    pub text_keys: Vec<TextKey>
+}
 
-        for _index in 0..key_count {
-            let (i, key) = Key::parse(data, &KeyType::LinearKey)?;
-            data = i;
-            text_keys.push(key);
-        }
-
-        Ok((data, NiTextKeyExtraData { name, text_keys }))
-    }
+#[derive(Debug, NomLE)]
+pub struct ConnectPoint {
+    pub parent: SizedString32,
+    pub name: SizedString32,
+    /// Stored in w, x, y, z order
+    pub rotation: [f32; 4],
+    pub translation: BSVec3,
+    pub scale: f32
 }
 
 #[derive(Debug, NomLE)]

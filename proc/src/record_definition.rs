@@ -191,9 +191,41 @@ impl Parse for FieldDefinition2 {
     }
 }
 
-pub struct FieldDefinitionList(
-    pub Vec<FieldDefinition2>
-);
+/// One entry of a `"fields"` list. Common names such as `ModelData` stand for several fields.
+pub struct FieldDefinitionList {
+    pub fields: Vec<FieldDefinition2>,
+    /// True if the entry was written as a common name instead of `b"IDEN", Name, Type`
+    pub is_common: bool
+}
+
+impl Parse for FieldDefinitionList {
+    fn parse(input: parse::ParseStream) -> Result<Self> {
+        if input.peek(LitByteStr) || input.peek(Token![+]) {
+            return Ok(Self { fields: vec![input.parse()?], is_common: false });
+        }
+
+        let name: Ident = input.parse()?;
+        match common_map2().remove(&name.to_string()) {
+            Some(fields) => Ok(Self { fields, is_common: true }),
+            None => Err(syn::Error::new(name.span(), format!("Unknown common field: {}", name)))
+        }
+    }
+}
+
+/// Flatten the entries into one list. A field the record spells out itself replaces the common one.
+fn merge_field_lists(lists: Punctuated<FieldDefinitionList, Token![;]>) -> Punctuated<FieldDefinition2, Token![;]> {
+    let explicit: Vec<(Vec<u8>, String)> = lists.iter()
+        .filter(|l| !l.is_common)
+        .flat_map(|l| l.fields.iter().map(|f| (f.iden.value(), f.name.to_string())))
+        .collect();
+
+    lists.into_iter().flat_map(|l| {
+        let is_common = l.is_common;
+        l.fields.into_iter().filter(|f| {
+            !is_common || !explicit.iter().any(|(iden, name)| *iden == f.iden.value() || *name == f.name.to_string())
+        }).collect::<Vec<_>>()
+    }).collect()
+}
 
 
 // ====================================================================================================
@@ -387,6 +419,24 @@ pub fn common_map2() -> HashMap<String, Vec<FieldDefinition2>> {
                 iden: LitByteStr::new(DMDT_CODE, Span::call_site()), 
                 name: Ident::new(DMDT_NAME, Span::call_site()), 
                 field_type: FieldType::Custom(syn::parse_str(DMDT_TYPE).unwrap())
+            },
+            FieldDefinition2 {
+                required:false, 
+                iden: LitByteStr::new(DMDS_CODE, Span::call_site()), 
+                name: Ident::new(DMDS_NAME, Span::call_site()), 
+                field_type: FieldType::Custom(syn::parse_str(DMDS_TYPE).unwrap())
+            },
+            FieldDefinition2 {
+                required:false, 
+                iden: LitByteStr::new(DMDC_CODE, Span::call_site()), 
+                name: Ident::new(DMDC_NAME, Span::call_site()), 
+                field_type: FieldType::Custom(syn::parse_str(DMDC_TYPE).unwrap())
+            },
+            FieldDefinition2 {
+                required:false, 
+                iden: LitByteStr::new(DSTA_CODE, Span::call_site()), 
+                name: Ident::new(DSTA_NAME, Span::call_site()), 
+                field_type: FieldType::Custom(syn::parse_str(DSTA_TYPE).unwrap())
             }
         ]
     );
@@ -705,6 +755,32 @@ impl ToTokens for RecordDefinition3 {
 
         let custom_parse = if let Some(child_type) = &self.child_type {
             quote! {
+                impl crate::traits::ParseAllocated<RecordHeader, &[u8]> for #name {
+                    /// Only the record. Its children come after the allocated data.
+                    fn parse_allocated(header: RecordHeader, raw: &[u8]) -> std::result::Result<Self, nom::error::Error<&[u8]>> {
+                        let record = crate::traits::ParseAllocated::parse_allocated(header, raw)?;
+                        Ok(Self { record, children: None })
+                    }
+                }
+
+                impl crate::prelude::RecordTraits2 for #name {
+                    fn get_record_header(&self) -> &RecordHeader {
+                        &self.record.header
+                    }
+                }
+
+                impl crate::es::check::CheckField for #name {
+                    fn check_field(iden: &FourCC, data: &[u8]) -> crate::es::check::FieldCheck {
+                        <#name_field as crate::es::check::CheckField>::check_field(iden, data)
+                    }
+                }
+
+                impl crate::prelude::FormIdTrait for #name {
+                    fn get_form_id(&self) -> &FormId {
+                        &self.record.header.form_id
+                    }
+                }
+
                 impl Parse<&[u8]> for #name {
                     fn parse(i: &[u8]) -> IResult<&[u8], Self> {
 
@@ -760,7 +836,8 @@ impl ToTokens for RecordDefinition3 {
 
             #[derive(Debug, PartialEq)]
             pub enum #name_field {
-                Unhandled(FourCC),
+                /// A field with no definition, or one whose data did not match its definition
+                Unhandled(FourCC, Vec<u8>),
                 #(#field_names(#field_types)),*
             }
 
@@ -770,7 +847,33 @@ impl ToTokens for RecordDefinition3 {
                         #(
                             #name_field::#field_names(_) => FourCC(*#field_idens),
                         )*
-                        #name_field::Unhandled(iden) => iden.clone(),
+                        #name_field::Unhandled(iden, _) => iden.clone(),
+                    }
+                }
+            }
+
+            impl #name_field {
+                /// Parse the data of a field that is already separated from its header.
+                ///
+                /// `None` if the record has no definition for `iden`.
+                pub fn parse_data<'es>(iden: &FourCC, data: &'es [u8]) -> Option<IResult<&'es [u8], Self>> {
+                    match &iden.0 {
+                        #(
+                            #field_idens => Some(<#field_types>::parse_le(data).map(|(rest, out)| (rest, Self::#field_names(out)))),
+                        )*
+                        _ => None
+                    }
+                }
+            }
+
+            impl crate::es::check::CheckField for #name_field {
+                fn check_field(iden: &FourCC, data: &[u8]) -> crate::es::check::FieldCheck {
+                    use crate::es::check::FieldCheck;
+                    match Self::parse_data(iden, data) {
+                        Some(Ok((rest, _))) if rest.is_empty() => FieldCheck::Ok,
+                        Some(Ok(_)) => FieldCheck::UnusedBytes,
+                        Some(Err(_)) => FieldCheck::Mismatch,
+                        None => FieldCheck::Undefined,
                     }
                 }
             }
@@ -778,20 +881,11 @@ impl ToTokens for RecordDefinition3 {
             impl Parse<&[u8]> for #name_field {
                 fn parse(i: &[u8]) -> IResult<&[u8], Self, nom::error::Error<&[u8]>> {
                     let (i, (header, data)) = alloc_field(i)?;
-                    match &header.iden().0 {
-                        #(
-                            #field_idens => {
-                                let (_, out) = <#field_types>::parse_le(data)?;
-                                Ok((i, Self::#field_names(out)))
-                            }
-                        )*
-                        _ => {
-                            //unimplemented!("Field {} not implemented", header.iden());
-                            Ok((i, #name_field::Unhandled(header.iden().clone())))
-                        }
+                    match Self::parse_data(header.iden(), data) {
+                        Some(Ok((_, out))) => Ok((i, out)),
+                        // One bad field should not hide the fields that come after it
+                        _ => Ok((i, Self::Unhandled(header.iden().clone(), data.to_vec())))
                     }
-
-                    
                 }
             }
 
@@ -826,7 +920,8 @@ impl Parse for NamedDef {
             "fields" => {
                 let inner;
                 bracketed!(inner in input);
-                Ok(NamedDef::Fields(inner.parse_terminated(FieldDefinition2::parse, Token![;])?))
+                let lists = inner.parse_terminated(FieldDefinitionList::parse, Token![;])?;
+                Ok(NamedDef::Fields(merge_field_lists(lists)))
             }
             "flags" => {
                 let inner2;

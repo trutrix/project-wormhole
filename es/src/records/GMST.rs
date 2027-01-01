@@ -1,6 +1,6 @@
 use project_wormhole_proc::define_record3;
 
-use crate::{dev::*, es::ESMError, prelude::EditorIdTrait};
+use crate::{dev::*, es::ESMError};
 
 define_record3! {
     "iden": b"GMST";
@@ -12,57 +12,64 @@ define_record3! {
     "flags": [
         0x00000001, IsImportant;
     ];
-    "fixed": true;
-}
-
-impl EditorIdTrait for GameSetting {
-    fn get_editor_id(&self) -> &EditorId {
-        &self.data.0
-    }
 }
 
 impl GameSetting {
     pub fn get_value(&self) -> Result<EGameSettingValue, ESMError> {
-        let edid = &self.data.0;
-        let raw_value = &self.data.1;
+        let missing = |name: &str| ESMError::GameSetting(format!("GameSetting::get_value() {name} is missing"));
+
+        let edid = self.data.iter().find_map(|f| match f {
+            GameSettingField::EditorId(id) => Some(id),
+            _ => None
+        }).ok_or_else(|| missing("EditorId"))?;
+
+        let raw_value = self.data.iter().find_map(|f| match f {
+            GameSettingField::Value(value) => Some(value),
+            _ => None
+        }).ok_or_else(|| missing("Value"))?;
+
+        let first = raw_value.first().copied().ok_or_else(|| missing("Value"))?;
+        let bytes: [u8; 4] = raw_value.get(0..4).and_then(|b| b.try_into().ok()).unwrap_or([first, 0, 0, 0]);
 
         match edid.0.chars().nth(0) {
             Some(c) => {
                 match c {
                     'b' => {
-                        let value = raw_value[0] != 0;
+                        let value = first != 0;
                         Ok(EGameSettingValue::Boolean(value))
                     }
                     'i' => {
-                        let value = i32::from_le_bytes(raw_value[0..4].try_into().unwrap());
+                        let value = i32::from_le_bytes(bytes);
                         Ok(EGameSettingValue::Integer(value))
                     }
                     'f' => {
-                        let value = f32::from_le_bytes(raw_value[0..4].try_into().unwrap());
+                        let value = f32::from_le_bytes(bytes);
                         Ok(EGameSettingValue::Float(value))
                     }
                     's' | 'S' => {
-                        let value = String::from_utf8_lossy(&raw_value[0..]).to_string();
+                        // In localized files this is the 4 byte id of a string in the string tables.
+                        // Use the Value field directly for those.
+                        let value = String::from_utf8_lossy(raw_value).trim_end_matches('\0').to_string();
                         Ok(EGameSettingValue::String(value))
                     }
                     'c' => {
-                        let value = raw_value[0] as char;
+                        let value = first as char;
                         Ok(EGameSettingValue::Char(value))
                     }
                     'h' => {
-                        let value = raw_value[0] as char;
+                        let value = first as char;
                         Ok(EGameSettingValue::HexChar(value))
                     }
                     'u' => {
-                        let value = u32::from_le_bytes(raw_value[0..4].try_into().unwrap());
+                        let value = u32::from_le_bytes(bytes);
                         Ok(EGameSettingValue::UnsignedInt(value))
                     }
                     'r' => {
-                        let value = u32::from_le_bytes(raw_value[0..4].try_into().unwrap());
+                        let value = u32::from_le_bytes(bytes);
                         Ok(EGameSettingValue::RGB(value))
                     }
                     'a' => {
-                        let value = u32::from_le_bytes(raw_value[0..4].try_into().unwrap());
+                        let value = u32::from_le_bytes(bytes);
                         Ok(EGameSettingValue::RGBA(value))
                     }
                     _ => {

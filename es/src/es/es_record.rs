@@ -1,18 +1,17 @@
-use std::ops::BitAnd;
-
 use nom_derive::nom::error;
 
 use crate::{
     dev::*,
-    es::{es_group::ESGroupHeader, es_object::ESObject},
+    es::{check::{CheckField, FieldCheck}, es_object::ESObject},
     records::*,
-    traits::{ParseAllocated, ParseAllocated2, record::FormIdTrait},
+    traits::{ParseAllocated, ParseAllocated2, record::RecordTraits2},
 };
 //use bitflags::bitflags;
 
 #[derive(Debug)]
 pub enum ESRecordTyped {
-    Unhandled(ESRecordHeader),
+    /// No definition for this record type, or its data could not be read. Keeps the original data.
+    Unhandled(ESRecordHeader, RawBytes),
     AACT(AACT::Action),
     ACHR(ACHR::ActorReference),
     ACTI(ACTI::Activator),
@@ -72,6 +71,7 @@ pub enum ESRecordTyped {
     IDLM(IDLM::IdleMarker),
     IMAD(IMAD::ImageSpaceAdapter),
     IMGS(IMGS::ImageSpace),
+    INFO(INFO::DialogResponse),
     INGR(INGR::Ingredient),
     INNR(INNR::InstanceNamingRules),
     IPCT(IPCT::Impact),
@@ -110,9 +110,9 @@ pub enum ESRecordTyped {
     OVIS(OVIS::ObjectVisibility),
     PACK(PACK::Package),
     PERK(PERK::Perk),
-    PKIN(PKIN::PackIn),
     PGRE(PGRE::PlacedGrenade),
     PHZD(PHZD::PlayerHazard),
+    PKIN(PKIN::PackIn),
     PMIS(PMIS::PlacedMissle),
     PROJ(PROJ::Projectile),
     QUST(QUST::Quest),
@@ -124,6 +124,7 @@ pub enum ESRecordTyped {
     RFCT(RFCT::VisualEffect),
     RFGP(RFGP::ReferenceGroup),
     SCCO(SCCO::SceneCollection),
+    SCEN(SCEN::Scene),
     SCOL(SCOL::StaticCollection),
     SCSN(SCSN::AudioCategorySnapshot),
     SMBN(SMBN::StoryManagerBranchNode),
@@ -156,10 +157,202 @@ pub enum ESRecordTyped {
 impl nom_derive::Parse<&[u8]> for ESRecordTyped {
     fn parse(i: &[u8]) -> IResult<&[u8], Self, nom::error::Error<&[u8]>> {
         let (i, (header, raw)) = alloc_record(i)?;
-        match &header.iden.0 {
-            _ => Ok((i, ESRecordTyped::Unhandled(header))),
-        }
+        let record = Self::parse_allocated(header, raw).map_err(nom::Err::Error)?;
+        Ok((i, record))
     }
+}
+
+// ====================================================================================================
+
+/// Writes out the matches that need one arm for every record type
+macro_rules! typed_records {
+    ($($iden:literal => $variant:ident($type:ty)),* $(,)?) => {
+        impl ESRecordTyped {
+            /// `None` if there is no definition, or if the data could not be read
+            fn parse_known(header: &ESRecordHeader, raw: &[u8]) -> Option<Self> {
+                match &header.iden.0 {
+                    $($iden => ParseAllocated::parse_allocated(RecordHeader::from(header), raw).ok().map(Self::$variant),)*
+                    _ => None
+                }
+            }
+
+            pub fn form_id(&self) -> &FormId {
+                match self {
+                    Self::Unhandled(header, _) => &header.form_id,
+                    $(Self::$variant(record) => &record.get_record_header().form_id,)*
+                }
+            }
+
+            pub fn iden(&self) -> &FourCC {
+                match self {
+                    Self::Unhandled(header, _) => &header.iden,
+                    $(Self::$variant(record) => &record.get_record_header().iden,)*
+                }
+            }
+
+            /// The size in the header. For compressed records this is the compressed size.
+            pub fn size(&self) -> &u32 {
+                match self {
+                    Self::Unhandled(header, _) => &header.size,
+                    $(Self::$variant(record) => &record.get_record_header().size,)*
+                }
+            }
+        }
+
+        /// If there is a definition for this kind of record
+        pub fn is_defined(record: &FourCC) -> bool {
+            matches!(&record.0, $($iden)|*)
+        }
+
+        /// Check the data of one field against the definition of its record
+        pub fn check_field(record: &FourCC, field: &FourCC, data: &[u8]) -> FieldCheck {
+            match &record.0 {
+                $($iden => <$type as CheckField>::check_field(field, data),)*
+                _ => FieldCheck::Undefined
+            }
+        }
+    };
+}
+
+typed_records! {
+    b"AACT" => AACT(AACT::Action),
+    b"ACHR" => ACHR(ACHR::ActorReference),
+    b"ACTI" => ACTI(ACTI::Activator),
+    b"ADDN" => ADDN(ADDN::AddonNode),
+    b"AECH" => AECH(AECH::AudioEffectChain),
+    b"ALCH" => ALCH(ALCH::Alchemy),
+    b"AMDL" => AMDL(AMDL::AimModel),
+    b"AMMO" => AMMO(AMMO::Ammo),
+    b"ANIO" => ANIO(ANIO::AnimatedObject),
+    b"AORU" => AORU(AORU::AttractionRule),
+    b"ARMA" => ARMA(ARMA::ArmorAddon),
+    b"ARMO" => ARMO(ARMO::Armor),
+    b"ARTO" => ARTO(ARTO::ArtObject),
+    b"ASPC" => ASPC(ASPC::AcousticSpace),
+    b"ASTP" => ASTP(ASTP::AssociationType),
+    b"AVIF" => AVIF(AVIF::ActorValueInformation),
+    b"BNDS" => BNDS(BNDS::BendableSpline),
+    b"BOOK" => BOOK(BOOK::Book),
+    b"BPTD" => BPTD(BPTD::BodyPartData),
+    b"CAMS" => CAMS(CAMS::CameraShot),
+    b"CELL" => CELL(CELL::Cell),
+    b"CLAS" => CLAS(CLAS::Class),
+    b"CLFM" => CLFM(CLFM::Color),
+    b"CLMT" => CLMT(CLMT::Climate),
+    b"CMPO" => CMPO(CMPO::Component),
+    b"COBJ" => COBJ(COBJ::ConstructibleObject),
+    b"COLL" => COLL(COLL::CollisionLayer),
+    b"CONT" => CONT(CONT::Container),
+    b"CPTH" => CPTH(CPTH::CameraPath),
+    b"CSTY" => CSTY(CSTY::CombatStyle),
+    b"DEBR" => DEBR(DEBR::Debris),
+    b"DFOB" => DFOB(DFOB::DefaultObject),
+    b"DIAL" => DIAL(DIAL::Dialog),
+    b"DLBR" => DLBR(DLBR::DialogBranch),
+    b"DLVW" => DLVW(DLVW::DialogView),
+    b"DMGT" => DMGT(DMGT::DamageType),
+    b"DOBJ" => DOBJ(DOBJ::DefaultObjects),
+    b"DOOR" => DOOR(DOOR::Door),
+    b"ECZN" => ECZN(ECZN::EncounterZone),
+    b"EFSH" => EFSH(EFSH::EffectShader),
+    b"ENCH" => ENCH(ENCH::ObjectEffect),
+    b"EQUP" => EQUP(EQUP::EquipType),
+    b"EXPL" => EXPL(EXPL::Explosion),
+    b"FACT" => FACT(FACT::Faction),
+    b"FLOR" => FLOR(FLOR::Flora),
+    b"FLST" => FLST(FLST::FormIdList),
+    b"FSTP" => FSTP(FSTP::Footstep),
+    b"FSTS" => FSTS(FSTS::FootstepSet),
+    b"FURN" => FURN(FURN::Furniture),
+    b"GDRY" => GDRY(GDRY::Godray),
+    b"GLOB" => GLOB(GLOB::Global),
+    b"GMST" => GMST(GMST::GameSetting),
+    b"GRAS" => GRAS(GRAS::Grass),
+    b"HAZD" => HAZD(HAZD::Hazard),
+    b"HDPT" => HDPT(HDPT::HeadPart),
+    b"IDLE" => IDLE(IDLE::IdleAnimation),
+    b"IDLM" => IDLM(IDLM::IdleMarker),
+    b"IMAD" => IMAD(IMAD::ImageSpaceAdapter),
+    b"IMGS" => IMGS(IMGS::ImageSpace),
+    b"INFO" => INFO(INFO::DialogResponse),
+    b"INGR" => INGR(INGR::Ingredient),
+    b"INNR" => INNR(INNR::InstanceNamingRules),
+    b"IPCT" => IPCT(IPCT::Impact),
+    b"IPDS" => IPDS(IPDS::ImpactDataSet),
+    b"KEYM" => KEYM(KEYM::Key),
+    b"KSSM" => KSSM(KSSM::KeywordSoundMapping),
+    b"KYWD" => KYWD(KYWD::Keyword),
+    b"LAND" => LAND(LAND::Landscape),
+    b"LAYR" => LAYR(LAYR::Layer),
+    b"LCRT" => LCRT(LCRT::LocationReferenceType),
+    b"LCTN" => LCTN(LCTN::Location),
+    b"LENS" => LENS(LENS::LensFlare),
+    b"LGTM" => LGTM(LGTM::LightingTemplate),
+    b"LIGH" => LIGH(LIGH::Light),
+    b"LSCR" => LSCR(LSCR::LoadingScreen),
+    b"LTEX" => LTEX(LTEX::LandscapeTexture),
+    b"LVLI" => LVLI(LVLI::LeveledItem),
+    b"LVLN" => LVLN(LVLN::LeveledNPC),
+    b"MATO" => MATO(MATO::MaterialObject),
+    b"MATT" => MATT(MATT::MaterialType),
+    b"MESG" => MESG(MESG::Message),
+    b"MGEF" => MGEF(MGEF::MagicEffect),
+    b"MISC" => MISC(MISC::MiscItem),
+    b"MOVT" => MOVT(MOVT::MovementType),
+    b"MSTT" => MSTT(MSTT::MoveableStatic),
+    b"MSWP" => MSWP(MSWP::MaterialSwap),
+    b"MUSC" => MUSC(MUSC::MusicType),
+    b"MUST" => MUST(MUST::MusicTrack),
+    b"NAVI" => NAVI(NAVI::NavigationMeshInfoMap),
+    b"NAVM" => NAVM(NAVM::NavigationMesh),
+    b"NOCM" => NOCM(NOCM::NavObstacleManager),
+    b"NOTE" => NOTE(NOTE::Note),
+    b"NPC_" => NPC_(NPC_::NonPlayerCharacter),
+    b"OMOD" => OMOD(OMOD::ObjectModification),
+    b"OTFT" => OTFT(OTFT::Outfit),
+    b"OVIS" => OVIS(OVIS::ObjectVisibility),
+    b"PACK" => PACK(PACK::Package),
+    b"PERK" => PERK(PERK::Perk),
+    b"PGRE" => PGRE(PGRE::PlacedGrenade),
+    b"PHZD" => PHZD(PHZD::PlayerHazard),
+    b"PKIN" => PKIN(PKIN::PackIn),
+    b"PMIS" => PMIS(PMIS::PlacedMissle),
+    b"PROJ" => PROJ(PROJ::Projectile),
+    b"QUST" => QUST(QUST::Quest),
+    b"RACE" => RACE(RACE::Race),
+    b"REFR" => REFR(REFR::RecordReference),
+    b"REGN" => REGN(REGN::Region),
+    b"RELA" => RELA(RELA::Relationship),
+    b"REVB" => REVB(REVB::Reverb),
+    b"RFCT" => RFCT(RFCT::VisualEffect),
+    b"RFGP" => RFGP(RFGP::ReferenceGroup),
+    b"SCCO" => SCCO(SCCO::SceneCollection),
+    b"SCEN" => SCEN(SCEN::Scene),
+    b"SCOL" => SCOL(SCOL::StaticCollection),
+    b"SCSN" => SCSN(SCSN::AudioCategorySnapshot),
+    b"SMBN" => SMBN(SMBN::StoryManagerBranchNode),
+    b"SMEN" => SMEN(SMEN::StoryManagerEventNode),
+    b"SMQN" => SMQN(SMQN::StoryManagerQuestNode),
+    b"SNCT" => SNCT(SNCT::SoundCategory),
+    b"SNDR" => SNDR(SNDR::SoundDescriptor),
+    b"SOPM" => SOPM(SOPM::SoundOutputModel),
+    b"SOUN" => SOUN(SOUN::SoundMarker),
+    b"SPEL" => SPEL(SPEL::Spell),
+    b"SPGD" => SPGD(SPGD::ShaderParticleGeometry),
+    b"STAG" => STAG(STAG::SoundTag),
+    b"STAT" => STAT(STAT::Static),
+    b"TACT" => TACT(TACT::TalkingActivator),
+    b"TERM" => TERM(TERM::Terminal),
+    b"TES4" => TES4(TES4::FileHeader),
+    b"TREE" => TREE(TREE::Tree),
+    b"TRNS" => TRNS(TRNS::Transform),
+    b"TXST" => TXST(TXST::TextureSet),
+    b"VTYP" => VTYP(VTYP::VoiceType),
+    b"WATR" => WATR(WATR::Water),
+    b"WEAP" => WEAP(WEAP::Weapon),
+    b"WRLD" => WRLD(WRLD::Worldspace),
+    b"WTHR" => WTHR(WTHR::Weather),
+    b"ZOOM" => ZOOM(ZOOM::Zoom),
 }
 
 // ====================================================================================================
@@ -169,51 +362,45 @@ impl ParseAllocated<ESRecordHeader, &[u8]> for ESRecordTyped {
         header: ESRecordHeader,
         raw: &[u8],
     ) -> Result<Self, nom::error::Error<&[u8]>> {
-        match &header.iden.0 {
-            _ => Ok(ESRecordTyped::Unhandled(header)),
-        }
+        Ok(Self::parse_known(&header, raw)
+            .unwrap_or_else(|| Self::Unhandled(header, RawBytes(raw.to_vec()))))
     }
 }
 
 // ===================================================================================================
 
 impl ESObject for ESRecordTyped {
-    fn object_count(&self) -> &usize {
-        &1usize
-    }
-
     fn header_size_value(&self) -> &u32 {
-        match self {
-            ESRecordTyped::Unhandled(header) => &header.size,
-            _ => {
-                todo!("Cannot get type on unsupported record types yet")
-            }
-        }
+        self.size()
     }
 
     fn is_group(&self) -> bool {
         false
     }
+
+    fn as_record(&self) -> Option<&ESRecordTyped> {
+        Some(self)
+    }
 }
 
 impl ESRecordTrait for ESRecordTyped {
     fn record_iden(&self) -> &FourCC {
-        todo!()
+        self.iden()
     }
 
     fn record_size(&self) -> &u32 {
-        todo!()
+        self.size()
     }
 
     fn record_form_id(&self) -> &FormId {
-        todo!()
+        self.form_id()
     }
 }
 
 // ===================================================================================================
 
 /// Size NOT INCLUDING header, unlike [ESGroupHeader]
-#[derive(Debug, Eq, PartialEq, NomLE)]
+#[derive(Debug, Eq, PartialEq, NomLE, Clone)]
 #[cfg_attr(feature = "speedy", derive(Readable, Writable))]
 pub struct ESRecordHeader {
     pub iden: FourCC,
@@ -225,15 +412,19 @@ pub struct ESRecordHeader {
 
 // ====================================================================================================
 
-#[cfg(feature = "no_unsafe")]
-impl From<ESObjectHeader> for ESRecordHeader {
-    fn from(value: ESObjectHeader) -> Self {
-        ESRecordHeader {
-            iden: value.iden,
+impl From<&ESRecordHeader> for RecordHeader {
+    fn from(value: &ESRecordHeader) -> Self {
+        RecordHeader {
+            iden: value.iden.clone(),
             size: value.size,
-            flags: ESRecordFlags(u32::from_le_bytes(value.data_1)),
-            form_id: FormId(u32::from_le_bytes(value.data_2)),
-            version_control: value.version_control,
+            flags: RecordFlags2::from_bits_retain(value.flags.0),
+            form_id: value.form_id,
+            version_control: VersionControl {
+                timestamp: ESMTimestamp(value.version_control.timestamp.0),
+                users: value.version_control.users,
+                form: value.version_control.form,
+                revision: value.version_control.revision,
+            },
         }
     }
 }
@@ -321,11 +512,9 @@ pub struct ESRecordFlags(pub u32);
 // ====================================================================================================
 
 impl ESRecordFlags {
-    // TODO: Clippy is saying this will never equal 1, not familiar enough with bitmasks to know why
-    // Im guessing it works because the compressed records dont use other flags currently
-    // Upon further review, this appears correct and I am unsure why this is happening
+    /// The record data is a u32 with the real size, followed by zlib data
     pub fn compressed(&self) -> bool {
-        self.0.bitand(0x00040000) == 1
+        self.0 & 0x00040000 != 0
     }
 }
 
@@ -388,30 +577,18 @@ impl ESRecordFlags {
 // ====================================================================================================
 
 pub fn alloc_record(i: &[u8]) -> IResult<&[u8], (ESRecordHeader, &[u8]), nom::error::Error<&[u8]>> {
-    // Keep original pointer
     let orig = i;
-
-    // Parse header
     let (i, header) = ESRecordHeader::parse(i)?;
 
-    // Take size, not including header size
-    let (i, raw) = take(header.size)(i)?;
-
-    #[cfg(debug_assertions)]
-    // Check if header is actually a group, which is an unrecoverable error
+    // The size of a group includes its header, so reading one as a record would go out of step
     if &header.iden.0 == b"GRUP" {
-        let (_, gheader) = ESGroupHeader::parse(orig)?;
-        panic!(
-            "alloc_record(): function encountered a group: {:?}",
-            gheader
-        );
-    }
-    // Return the values
-    else {
-        Ok((i, (header, raw)))
+        return Err(nom::Err::Error(nom::error::Error::new(
+            orig,
+            nom::error::ErrorKind::Tag,
+        )));
     }
 
-    #[cfg(not(debug_assertions))]
+    let (i, raw) = take(header.size)(i)?;
     Ok((i, (header, raw)))
 }
 
@@ -430,16 +607,21 @@ impl<'a, T: Parse<&'a [u8]>> ParseAllocated<ESRecordHeader, &'a [u8]> for ESReco
         header: ESRecordHeader,
         raw: &'a [u8],
     ) -> Result<Self, error::Error<&'a [u8]>> {
-        if let Ok((_, data)) = many0(T::parse)(raw) {
-            Ok(ESRecord { header, data })
-        } else {
-            Err(error::Error::new(raw, error::ErrorKind::Fail))
+        match Self::parse_allocated2(header, raw) {
+            Ok((_, record)) => Ok(record),
+            Err(_) => Err(error::Error::new(raw, error::ErrorKind::Fail)),
         }
     }
 }
 
 impl<'a, T: Parse<&'a [u8]>> ParseAllocated2<ESRecordHeader, &'a [u8]> for ESRecord<T> {
     fn parse_allocated2(header: ESRecordHeader, raw: &'a [u8]) -> IResult<&'a [u8], Self> {
+        // T may borrow from `raw`, so there is nowhere to keep decompressed data.
+        // ESRecordTyped handles compressed records.
+        if header.flags.compressed() {
+            return Err(nom::Err::Error(error::Error::new(raw, error::ErrorKind::Verify)));
+        }
+
         let (_, data) = many0(T::parse)(raw)?;
         Ok((&[], ESRecord { header, data }))
     }
@@ -461,7 +643,7 @@ where
 // ====================================================================================================
 
 /// Common functions for all records
-pub trait ESRecordTrait {
+pub trait ESRecordTrait: Send + Sync {
     fn record_iden(&self) -> &FourCC;
     fn record_form_id(&self) -> &FormId;
     fn record_size(&self) -> &u32;
@@ -471,9 +653,6 @@ pub trait ESRecordTrait {
 
 /// Implement [ESObject] for anything that implements [ESRecord]
 impl ESObject for dyn ESRecordTrait {
-    fn object_count(&self) -> &usize {
-        &1usize
-    }
     fn header_size_value(&self) -> &u32 {
         self.record_size()
     }
@@ -482,7 +661,7 @@ impl ESObject for dyn ESRecordTrait {
     }
 }
 
-impl<T> ESRecordTrait for ESRecord<T> {
+impl<T: Send + Sync> ESRecordTrait for ESRecord<T> {
     fn record_iden(&self) -> &FourCC {
         &self.header.iden
     }
@@ -498,7 +677,7 @@ impl<T> ESRecordTrait for ESRecord<T> {
 
 impl<'a, T> ESRecord<T>
 where
-    T: Parse<&'a [u8]> + 'static,
+    T: Parse<&'a [u8]> + Send + Sync + 'static,
 {
     pub fn parse_as_object(i: &'a [u8]) -> IResult<&'a [u8], Box<dyn ESObject>> {
         let (i, (header, raw)) = alloc_record(i)?;
@@ -507,15 +686,11 @@ where
     }
 
     pub fn parse_allocated(header: ESRecordHeader, raw: &'a [u8]) -> IResult<&'a [u8], Self> {
-        let (_, data) = many0(T::parse)(raw)?;
-        Ok((&[], ESRecord { header, data }))
+        Self::parse_allocated2(header, raw)
     }
 }
 
-impl<T> ESObject for ESRecord<T> {
-    fn object_count(&self) -> &usize {
-        &1usize
-    }
+impl<T: Send + Sync> ESObject for ESRecord<T> {
     fn header_size_value(&self) -> &u32 {
         &self.header.size
     }

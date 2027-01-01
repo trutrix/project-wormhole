@@ -10,8 +10,5 @@ define_record3! {
 }
 
 
-// 60 bytes
 #[derive(Debug, NomLE, PartialEq)]
-pub struct GodrayData {
-    
-}
+pub struct GodrayData(pub RawBytes);

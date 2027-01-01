@@ -7,6 +7,7 @@ define_record3! {
     "iden": b"FURN";
     "name": Furniture;
     "fields": [
+        b"COCT", ItemCount, u32;
         EditorId;
         Keyword;
         ModelData;
@@ -26,17 +27,17 @@ define_record3! {
         b"NAM0", Unknown1, u32; // Always 4 bytes
         b"MNAM", ActiveMarker, (u16, u16); // Always 4 bytes - 2 values - TODO: validate
         b"FNAM", Flags, u16; // TODO: bitfield
-        b"SNAM", MarkerParameters, EmptyParser; // TODO: variable length struct
-        b"CNTO", Unknown2, EmptyParser; // TODO: 8 bytes
-        b"PNAM", Unknown3, EmptyParser; // TODO: 4 bytes
-        b"NAM1", Unknown4, EmptyParser; // TODO: 4 bytes
+        b"SNAM", MarkerParameters, RawBytes;
+        b"CNTO", Unknown2, (FormId, u32);
+        b"PNAM", Unknown3, Color4;
+        b"NAM1", Unknown4, u32;
         b"ATTX", ActivateTextOverride, LocalizedString;
         b"XMRK", MarkerModel, ESMString;
-        b"NVNM", Navmesh, EmptyParser; // TODO: 4 bytes
-        b"FNPR", MarkerEntryPoint, EmptyParser; // TODO: small struct
-        b"OBTS", ObjectModTemplate, EmptyParser; // TODO: variable length struct
+        b"NVNM", Navmesh, RawBytes;
+        b"FNPR", MarkerEntryPoint, [u8;4];
+        b"OBTS", ObjectModTemplate, ObjectTemplate;
         b"OBTE", ObjectModCount, u32;
-        b"FTYP", ForcedLocationRefType, EmptyParser; // TODO: 4 bytes
+        b"FTYP", ForcedLocationRefType, FormId;
         b"APPR", AttachParentRef, Vec<FormId>;
     ]
 }

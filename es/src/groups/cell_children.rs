@@ -6,7 +6,9 @@ use crate::{dev::*, groups::{cell_persistent_children::CellPersistentChildren, c
 pub struct CellChildren {
     pub header: GroupHeader,
     pub persistent_children: Option<CellPersistentChildren>,
-    pub temporary_children: Option<CellTemporaryChildren>
+    pub temporary_children: Option<CellTemporaryChildren>,
+    /// Only used by games before Fallout 4. In Fallout 4 this kind of group belongs to quests.
+    pub visible_distant_children: Option<Group<CellChildItem>>
 }
 
 // ====================================================================================================
@@ -15,46 +17,40 @@ pub struct CellChildren {
 impl Parse<&[u8]> for CellChildren {
     fn parse(i: &[u8]) -> IResult<&[u8], Self, nom::error::Error<&[u8]>> {
 
-        //println!("  Parsing CellChildren...");
-        // Parse header and raw data pointer
         let (i, (header, raw)) = alloc_group(i)?;
 
-        // Initialize optional children groups
-        let mut persistent_children = None;
-        let mut temporary_children = None;
+        let mut children = Self {
+            header,
+            persistent_children: None,
+            temporary_children: None,
+            visible_distant_children: None
+        };
 
-        // Ensure correct group type - debugging only
-        #[cfg(debug_assertions)]
-        match header.label {
-            GroupLabel::CellChildren(_) => { }
-            _ => { panic!("CellChildren::parse encountered wrong group type: {:?}", header.label) }
+        let mut raw = raw;
+        while !raw.is_empty() {
+            let (_, next_header) = GroupHeader::parse(raw)?;
+
+            match next_header.label {
+                GroupLabel::CellPersistentChildren(_) => {
+                    let (rest, group) = CellPersistentChildren::parse(raw)?;
+                    children.persistent_children = Some(group);
+                    raw = rest;
+                }
+                GroupLabel::CellTemporaryChildren(_) => {
+                    let (rest, group) = CellTemporaryChildren::parse(raw)?;
+                    children.temporary_children = Some(group);
+                    raw = rest;
+                }
+                GroupLabel::CellVisibleDistantChildren(_) => {
+                    let (rest, group) = Group::parse(raw)?;
+                    children.visible_distant_children = Some(group);
+                    raw = rest;
+                }
+                _ => return Err(nom::Err::Error(nom::error::Error::new(raw, nom::error::ErrorKind::Switch)))
+            }
         }
 
-        let (_, next_header) = GroupHeader::parse(raw)?;
-        
-        match next_header.label {
-            GroupLabel::CellPersistentChildren(_) => {
-                let (raw, pc) = CellPersistentChildren::parse(raw)?;
-                persistent_children = Some(pc);
-
-                if !raw.is_empty() {
-                    let (_, tc) = CellTemporaryChildren::parse(raw)?;
-                    temporary_children = Some(tc);
-                }
-            }
-            GroupLabel::CellTemporaryChildren(_) => {
-                let (raw, tc) = CellTemporaryChildren::parse(raw)?;
-                temporary_children = Some(tc);
-
-                #[cfg(debug_assertions)]
-                if !raw.is_empty() {
-                    panic!("Warning: Extra data found after CellTemporaryChildren in CellChildren group");
-                }
-            }
-            _ => { panic!("Encountered wrong group type in CellChildren::parse") }
-        }
-
-        Ok((i, Self { header, persistent_children, temporary_children }) )
+        Ok((i, children))
     }
 }
 
@@ -68,7 +64,9 @@ pub enum CellChildItem {
     NavigationMesh(NavigationMesh),
     PlayerHazard(PlayerHazard),
     PlacedGrenade(PlacedGrenade),
-    PlacedMissle(PlacedMissle)
+    PlacedMissle(PlacedMissle),
+    /// A placed object with no definition yet, such as a placed flame or beam
+    Unhandled(Record<RawBytes>)
 }
 
 // ====================================================================================================
@@ -107,7 +105,8 @@ impl Parse<&[u8]> for CellChildItem {
                 Ok((i, CellChildItem::PlacedMissle(pmis)))
             }
             _ => {
-                panic!("CellChildItem::parse encountered unknown record type: {:?}", header);
+                let (i, record) = Record::parse(i)?;
+                Ok((i, CellChildItem::Unhandled(record)))
             }
         }
     }

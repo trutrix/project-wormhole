@@ -1,129 +1,106 @@
 use crate::{
     dev::*,
     es::{
-        es_group::top::ESTopTyped,
-        es_object::{ESObject, parse_es_object},
-        es_record::{ESRecordHeader, ESRecordTyped, ESVersionControl},
+        es_object::{ESObject, OBJECT_HEADER_SIZE, parse_es_objects},
+        es_record::ESVersionControl,
     },
-    groups::prelude::*,
-    traits::{ParseAllocated, ParseAllocated2},
+    traits::ParseAllocated2,
 };
 
 // ====================================================================================================
 
-pub mod cell_children;
-pub mod cell_persistent_children;
-pub mod cell_temporary_children;
-pub mod cell_visible_distant_children;
-pub mod exterior_cell_block;
-pub mod exterior_cell_sub_block;
-pub mod interior_cell_block;
-pub mod interior_cell_sub_block;
-pub mod top;
-pub mod topic_children;
-pub mod world_children;
-
-// ====================================================================================================
-
+/// A group, by the kind of its label. The content is always a list of objects, because what can
+/// appear in a group differs between games.
 #[derive(Debug)]
 pub enum ESGroupTyped {
-    Top(ESTopTyped),
-    WorldChildren(world_children::ESWorldChildren),
-    InteriorCellBlock(interior_cell_block::ESInteriorCellBlock),
-    InteriorCellSubBlock(interior_cell_sub_block::ESInteriorCellSubBlock),
-    ExteriorCellBlock(exterior_cell_block::ESExteriorCellBlock),
-    ExteriorCellSubBlock(exterior_cell_sub_block::ESExteriorCellSubBlock),
-    CellChildren(cell_children::ESCellChildren),
+    Top(ESGroup),
+    WorldChildren(ESGroup),
+    InteriorCellBlock(ESGroup),
+    InteriorCellSubBlock(ESGroup),
+    ExteriorCellBlock(ESGroup),
+    ExteriorCellSubBlock(ESGroup),
+    CellChildren(ESGroup),
     TopicChildren(ESGroup),
     CellPersistentChildren(ESGroup),
     CellTemporaryChildren(ESGroup),
     CellVisibleDistantChildren(ESGroup),
-    Unknown(ESGroupHeader),
+    Unknown(ESGroup),
+}
+
+// ====================================================================================================
+
+impl ESGroupTyped {
+    pub fn group(&self) -> &ESGroup {
+        match self {
+            ESGroupTyped::Top(group)
+            | ESGroupTyped::WorldChildren(group)
+            | ESGroupTyped::InteriorCellBlock(group)
+            | ESGroupTyped::InteriorCellSubBlock(group)
+            | ESGroupTyped::ExteriorCellBlock(group)
+            | ESGroupTyped::ExteriorCellSubBlock(group)
+            | ESGroupTyped::CellChildren(group)
+            | ESGroupTyped::TopicChildren(group)
+            | ESGroupTyped::CellPersistentChildren(group)
+            | ESGroupTyped::CellTemporaryChildren(group)
+            | ESGroupTyped::CellVisibleDistantChildren(group)
+            | ESGroupTyped::Unknown(group) => group,
+        }
+    }
 }
 
 // ====================================================================================================
 
 impl nom_derive::Parse<&[u8]> for ESGroupTyped {
     fn parse(i: &[u8]) -> IResult<&[u8], Self, nom::error::Error<&[u8]>> {
-        let (i, header) = ESGroupHeader::parse(i)?;
-        let (i, raw) = take(header.size as usize - 24)(i)?;
-        match header.get_label() {
-            ESGroupLabel::Top(_) => {
-                if let Ok((_, g)) = ESTopTyped::parse_allocated2(header, raw) {
-                    Ok((i, ESGroupTyped::Top(g)))
-                } else {
-                    Err(nom::Err::Error(nom::error::Error::new(
-                        raw,
-                        nom::error::ErrorKind::Fail,
-                    )))
-                }
-            }
-            ESGroupLabel::WorldChildren(form_id) => todo!(),
-            ESGroupLabel::InteriorCellBlock(_) => todo!(),
-            ESGroupLabel::InteriorCellSubBlock(_) => todo!(),
-            ESGroupLabel::ExteriorCellBlock(cell_location) => todo!(),
-            ESGroupLabel::ExteriorCellSubBlock(cell_location) => todo!(),
-            ESGroupLabel::CellChildren(form_id) => todo!(),
-            ESGroupLabel::TopicChildren(form_id) => todo!(),
-            ESGroupLabel::CellPersistentChildren(form_id) => todo!(),
-            ESGroupLabel::CellTemporaryChildren(form_id) => todo!(),
-            ESGroupLabel::CellVisibleDistantChildren(form_id) => todo!(),
-            ESGroupLabel::Unknown(_) => Ok((i, ESGroupTyped::Unknown(header))),
-        }
-    }
-}
-
-impl ParseAllocated2<ESGroupHeader, &[u8]> for ESGroupTyped {
-    fn parse_allocated2(header: ESGroupHeader, raw: &[u8]) -> IResult<&[u8], Self> {
-        match header.get_label() {
-            ESGroupLabel::Top(_) => {
-                if let Ok((_, g)) = ESTopTyped::parse_allocated2(header, raw) {
-                    Ok((&[], ESGroupTyped::Top(g)))
-                } else {
-                    Err(nom::Err::Error(nom::error::Error::new(
-                        raw,
-                        nom::error::ErrorKind::Fail,
-                    )))
-                }
-            }
-            ESGroupLabel::WorldChildren(form_id) => todo!(),
-            ESGroupLabel::InteriorCellBlock(_) => todo!(),
-            ESGroupLabel::InteriorCellSubBlock(_) => todo!(),
-            ESGroupLabel::ExteriorCellBlock(cell_location) => todo!(),
-            ESGroupLabel::ExteriorCellSubBlock(cell_location) => todo!(),
-            ESGroupLabel::CellChildren(form_id) => todo!(),
-            ESGroupLabel::TopicChildren(form_id) => todo!(),
-            ESGroupLabel::CellPersistentChildren(form_id) => todo!(),
-            ESGroupLabel::CellTemporaryChildren(form_id) => todo!(),
-            ESGroupLabel::CellVisibleDistantChildren(form_id) => todo!(),
-            ESGroupLabel::Unknown(_) => Ok((&[], ESGroupTyped::Unknown(header))),
-        }
+        let (i, (header, raw)) = alloc_group(i)?;
+        let (_, group) = Self::parse_allocated2(header, raw)?;
+        Ok((i, group))
     }
 }
 
 // ====================================================================================================
 
-#[cfg(feature = "speedy")]
-impl<'a, C: speedy::Context> Readable<'a, C> for ESGroupTyped {
-    fn read_from<R: speedy::Reader<'a, C>>(
-        reader: &mut R,
-    ) -> Result<Self, <C as speedy::Context>::Error> {
-        let header: ESGroupHeader = reader.read_value()?;
+impl ParseAllocated2<ESGroupHeader, &[u8]> for ESGroupTyped {
+    fn parse_allocated2(header: ESGroupHeader, raw: &[u8]) -> IResult<&[u8], Self> {
+        let label = header.get_label();
+        let (rest, group) = ESGroup::parse_allocated2(header, raw)?;
 
-        match header.get_label() {
-            ESGroupLabel::Top(four_cc) => todo!(),
-            ESGroupLabel::WorldChildren(form_id) => todo!(),
-            ESGroupLabel::InteriorCellBlock(_) => todo!(),
-            ESGroupLabel::InteriorCellSubBlock(_) => todo!(),
-            ESGroupLabel::ExteriorCellBlock(cell_location) => todo!(),
-            ESGroupLabel::ExteriorCellSubBlock(cell_location) => todo!(),
-            ESGroupLabel::CellChildren(form_id) => todo!(),
-            ESGroupLabel::TopicChildren(form_id) => todo!(),
-            ESGroupLabel::CellPersistentChildren(form_id) => todo!(),
-            ESGroupLabel::CellTemporaryChildren(form_id) => todo!(),
-            ESGroupLabel::CellVisibleDistantChildren(form_id) => todo!(),
-            ESGroupLabel::Unknown(_) => todo!(),
-        }
+        let typed = match label {
+            ESGroupLabel::Top(_) => ESGroupTyped::Top(group),
+            ESGroupLabel::WorldChildren(_) => ESGroupTyped::WorldChildren(group),
+            ESGroupLabel::InteriorCellBlock(_) => ESGroupTyped::InteriorCellBlock(group),
+            ESGroupLabel::InteriorCellSubBlock(_) => ESGroupTyped::InteriorCellSubBlock(group),
+            ESGroupLabel::ExteriorCellBlock(_) => ESGroupTyped::ExteriorCellBlock(group),
+            ESGroupLabel::ExteriorCellSubBlock(_) => ESGroupTyped::ExteriorCellSubBlock(group),
+            ESGroupLabel::CellChildren(_) => ESGroupTyped::CellChildren(group),
+            ESGroupLabel::TopicChildren(_) => ESGroupTyped::TopicChildren(group),
+            ESGroupLabel::CellPersistentChildren(_) => ESGroupTyped::CellPersistentChildren(group),
+            ESGroupLabel::CellTemporaryChildren(_) => ESGroupTyped::CellTemporaryChildren(group),
+            ESGroupLabel::CellVisibleDistantChildren(_) => ESGroupTyped::CellVisibleDistantChildren(group),
+            ESGroupLabel::Unknown(_) => ESGroupTyped::Unknown(group),
+        };
+
+        Ok((rest, typed))
+    }
+}
+
+// ====================================================================================================
+
+impl ESObject for ESGroupTyped {
+    fn header_size_value(&self) -> &u32 {
+        &self.group().header.size
+    }
+
+    fn is_group(&self) -> bool {
+        true
+    }
+
+    fn children(&self) -> &[Box<dyn ESObject>] {
+        &self.group().items
+    }
+
+    fn as_group(&self) -> Option<&ESGroup> {
+        Some(self.group())
     }
 }
 
@@ -204,85 +181,28 @@ impl From<([u8; 4], u32)> for ESGroupLabel {
     }
 }
 
-// ====================================================================================================
-
-impl ESObject for ESGroupTyped {
-    fn object_count(&self) -> &usize {
-        &1usize
-    }
-
-    fn header_size_value(&self) -> &u32 {
-        match self {
-            ESGroupTyped::Top(estop) => estop.header_size_value(),
-            ESGroupTyped::WorldChildren(g) => &g.header.size,
-            ESGroupTyped::InteriorCellBlock(g) => &g.header.size,
-            ESGroupTyped::InteriorCellSubBlock(g) => &g.header.size,
-            ESGroupTyped::ExteriorCellBlock(g) => &g.header.size,
-            ESGroupTyped::ExteriorCellSubBlock(g) => &g.header.size,
-            ESGroupTyped::CellChildren(g) => &g.header.size,
-            ESGroupTyped::TopicChildren(g) => &g.header.size,
-            ESGroupTyped::CellPersistentChildren(g) => &g.header.size,
-            ESGroupTyped::CellTemporaryChildren(g) => &g.header.size,
-            ESGroupTyped::CellVisibleDistantChildren(g) => &g.header.size,
-            ESGroupTyped::Unknown(g) => &g.size,
-        }
-    }
-
-    fn is_group(&self) -> bool {
-        true
+impl ESGroupHeader {
+    /// Size of what follows the header. An empty group can have a size of zero.
+    pub fn data_size(&self) -> usize {
+        (self.size as usize).saturating_sub(OBJECT_HEADER_SIZE)
     }
 }
 
 // ====================================================================================================
 
 pub fn alloc_group(i: &[u8]) -> IResult<&[u8], (ESGroupHeader, &[u8])> {
-    // Parse the header
+    let orig = i;
     let (i, header) = ESGroupHeader::parse(i)?;
 
-    // Debug only: crash if header is does not start with b"GRUP"
-    #[cfg(debug_assertions)]
     if &header.iden.0 != b"GRUP" {
-        panic!(
-            "Fatal Error: Tried to parse non-group ({:?}) as a group.",
-            header.iden
-        );
+        return Err(nom::Err::Error(nom::error::Error::new(
+            orig,
+            nom::error::ErrorKind::Tag,
+        )));
     }
 
-    // Check if the group is empty before doing the subtraction
-    // We are subtracting because the group headers include themselves in the size field
-    let take_size = if header.size == 0 {
-        0
-    } else {
-        header.size - 24
-    };
-
-    // Take the bytes
-    let (i, raw) = take(take_size as usize)(i)?;
-
-    // Return it
+    let (i, raw) = take(header.data_size())(i)?;
     Ok((i, (header, raw)))
-}
-
-// ====================================================================================================
-
-pub trait ESGroupTrait {
-    fn group_label(&self) -> ESGroupLabel;
-    fn group_size(&self) -> &u32;
-}
-
-// ====================================================================================================
-
-/// Implement [ESObject] for anything that implements [ESGroupTrait]
-impl ESObject for dyn ESGroupTrait {
-    fn object_count(&self) -> &usize {
-        todo!("More logic needs to be fleshed out")
-    }
-    fn header_size_value(&self) -> &u32 {
-        self.group_size()
-    }
-    fn is_group(&self) -> bool {
-        true
-    }
 }
 
 // ====================================================================================================
@@ -295,26 +215,16 @@ pub struct ESGroup {
 
 // ====================================================================================================
 
-impl ESGroupTrait for ESGroup {
-    fn group_label(&self) -> ESGroupLabel {
-        self.header.get_label()
-    }
-
-    fn group_size(&self) -> &u32 {
-        &self.header.size
-    }
-}
-
-impl ESGroup {
-    pub fn parse_objects(i: &[u8]) -> IResult<&[u8], Self> {
-        let (i, (header, raw)) = alloc_group(i)?;
-        let (_, items) = many0(parse_es_object)(raw)?;
-        Ok((i, ESGroup { header, items }))
+impl ParseAllocated2<ESGroupHeader, &[u8]> for ESGroup {
+    fn parse_allocated2(header: ESGroupHeader, raw: &[u8]) -> IResult<&[u8], Self> {
+        let (rest, items) = parse_es_objects(raw)?;
+        Ok((rest, ESGroup { header, items }))
     }
 }
 
 // ====================================================================================================
 
+/// A group whose content has not been parsed
 pub struct ESGroupRaw<'es> {
     pub header: ESGroupHeader,
     pub data: &'es [u8],
@@ -323,7 +233,7 @@ pub struct ESGroupRaw<'es> {
 impl<'es> Parse<&'es [u8]> for ESGroupRaw<'es> {
     fn parse(i: &'es [u8]) -> IResult<&'es [u8], Self, nom::error::Error<&'es [u8]>> {
         let (i, header) = ESGroupHeader::parse(i)?;
-        let (i, raw) = take(header.size - 24)(i)?;
+        let (i, raw) = take(header.data_size())(i)?;
         Ok((i, ESGroupRaw { header, data: raw }))
     }
 }

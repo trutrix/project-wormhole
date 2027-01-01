@@ -45,29 +45,26 @@ define_record3! {
         b"NNAM", Effect, FormId;
         b"RNAM", CloudYSpeeds, [u8;32]; // These are scalars compressed to u8 (127 = 0.0, 255 = 1.0, 0 = -1.0)
         b"QNAM", CloudXSpeeds, [u8;32]; 
-        b"PNAM", CloudColors, WeatherCloudColors;
-        b"JNAM", CloudAlphas, EmptyParser; // TODO: struct (512 and 1024 bytes)
-        b"NAM0", WeatherColors, EmptyParser; // TODO: struct (272, 544, 608 bytes)
+        b"PNAM", CloudColors, Vec<Color4>;
+        b"JNAM", CloudAlphas, Vec<f32>;
+        b"NAM0", WeatherColors, Vec<Color4>;
         b"NAM1", DisabledCloudLayers, u32; // TODO: bitfield
         b"NAM4", Unknown2, [f32;32]; // TODO: verify purpose
-        b"FNAM", FogDistance, EmptyParser; // TODO: struct (72, 56, 32 bytes)
-        b"DATA", Data, EmptyParser; // TODO: struct (20, 19 bytes)
+        b"FNAM", FogDistance, Vec<f32>;
+        b"DATA", Data, RawBytes;
         b"VNAM", VolatilityMultiplier, f32;
-        b"UNAM", Magic, EmptyParser; // TODO: struct (12, 24 bytes) list?
+        b"UNAM", Magic, RawBytes;
         b"GNAM", SunGlareLensFlare, FormId;
         b"WNAM", VisibilityMultiplier, f32;
-        b"IMSP", ImageSpaces, EmptyParser; // TODO: struct (32 and 16 bytes) list?
-        b"DALC", DirectionalAmbientLightColors, EmptyParser; // TODO: struct (32 bytes)
+        b"IMSP", ImageSpaces, Vec<FormId>;
+        b"DALC", DirectionalAmbientLightColors, DirectionalAmbientLighting;
         b"TNAM", SkyStatic, FormId;
         b"SNAM", Sound, (FormId, u32); // TODO: struct with FormId and enum?
         b"WGDR", Godrays, [FormId;8]; // TODO: wrapper struct?
     ]
 }
 
-#[derive(Debug, NomLE, PartialEq)]
-pub struct WeatherCloudColors {
-    // TODO: fill out - length 512 and 1024 bytes
-}
+
 
 
 // "WTHR": {

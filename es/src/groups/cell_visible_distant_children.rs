@@ -1,37 +1,37 @@
-use crate::{dev::*, records::all::{RawDialog}};
+use crate::{dev::*, records::all::{Dialog, DialogBranch, RawDialog, Scene}};
 
 // ====================================================================================================
 
 
-/// Unknown / unimplemented group
+/// The children of a quest in Fallout 4: its dialog and scenes
+pub type CellVisibleDistantChildren = Group<QuestChild>;
+
+// ====================================================================================================
+
 #[derive(Debug)]
-pub struct CellVisibleDistantChildren {
-    pub header: GroupHeader,
-    pub cells: Vec<u8>
+pub enum QuestChild {
+    Dialog(Dialog),
+    DialogBranch(DialogBranch),
+    Scene(Scene),
+    Unhandled(Record<RawBytes>)
 }
 
 // ====================================================================================================
 
-impl Parse<&[u8]> for CellVisibleDistantChildren {
+impl Parse<&[u8]> for QuestChild {
     fn parse(i: &[u8]) -> IResult<&[u8], Self, nom::error::Error<&[u8]>> {
+        let (_, next_id) = FourCC::parse(i)?;
 
-        // Parse header and raw data pointer
-        let (i, (header, raw)) = alloc_group(i)?;
-
-        match header.label {
-            GroupLabel::CellVisibleDistantChildren(_) => {
-                let cells = raw.to_vec();
-                Ok((i, Self { header, cells }) )
-            }
-            _ => { panic!("CellVisibleDistantChildren::parse encountered wrong group type: {:?}", header.label) }
+        match &next_id.0 {
+            b"DIAL" => Dialog::parse(i).map(|(i, r)| (i, Self::Dialog(r))),
+            b"DLBR" => DialogBranch::parse(i).map(|(i, r)| (i, Self::DialogBranch(r))),
+            b"SCEN" => Scene::parse(i).map(|(i, r)| (i, Self::Scene(r))),
+            _ => Record::parse(i).map(|(i, r)| (i, Self::Unhandled(r)))
         }
-
     }
 }
 
-
 // ====================================================================================================
-
 
 #[derive(Debug)]
 pub struct RawCellVisibleDistantChildren<'es> {

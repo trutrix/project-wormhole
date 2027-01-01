@@ -14,9 +14,15 @@ define_record3! {
         FullName;
         PickUpPutDown;
         b"EFID", BaseEffect, FormId;
-        b"ENIT", EffectData, EmptyParser;
-        b"EFIT", EffectRadius, EmptyParser;
+        b"ENIT", EffectData, IngredientEffectData;
+        b"EFIT", EffectRadius, EffectItemData;
         b"DATA", Data, (FormId, f32);
         // TODO: find the rest of the fields
     ]
+}
+
+#[derive(Debug, NomLE, PartialEq)]
+pub struct IngredientEffectData {
+    pub value: i32,
+    pub flags: u32,
 }

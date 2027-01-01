@@ -11,8 +11,8 @@ define_record3! {
         ObjectBounds;
         FullName;
         Properties;
-        b"NVNM", NavigationMesh, EmptyParser; // TODO: common navmesh struct
-        b"MNAM", DistantLOD, EmptyParser; // TODO: common distant LOD struct
+        b"NVNM", NavigationMesh, RawBytes;
+        b"MNAM", DistantLOD, DistantLodModels;
         b"DNAM", DirectionalMaterial, StaticDirectionalMaterial;
         b"FTYP", ForcedLocationRefType, FormId;
     ]
@@ -25,4 +25,18 @@ pub struct StaticDirectionalMaterial {
     pub material: FormId,
     pub leaf_amplitude: Option<f32>,
     pub leaf_frequency: Option<f32>
+}
+
+/// Model paths for each distant LOD level. Each one takes 260 bytes, padded with zeros.
+#[derive(Debug, PartialEq)]
+pub struct DistantLodModels(pub Vec<String>);
+
+impl Parse<&[u8]> for DistantLodModels {
+    fn parse(i: &[u8]) -> IResult<&[u8], Self> {
+        let paths = i.chunks_exact(260).map(|chunk| {
+            let end = chunk.iter().position(|b| *b == 0).unwrap_or(chunk.len());
+            String::from_utf8_lossy(&chunk[..end]).to_string()
+        }).collect();
+        Ok((&i[i.len() - i.len() % 260..], Self(paths)))
+    }
 }

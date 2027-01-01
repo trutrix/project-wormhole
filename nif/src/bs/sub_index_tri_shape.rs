@@ -23,7 +23,6 @@ impl Parse<&[u8]> for BSSubIndexTriShape {
         let (i, num_segments) = le_u32(i)?;
         let (i, total_segments) = le_u32(i)?;
 
-        println!("Primitives: {}, Segments: {}, Total: {}", num_primitives, num_segments, total_segments);
 
         let (i, segment) = count(BSGeometrySegmentData::parse, num_segments as usize)(i)?;
 

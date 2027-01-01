@@ -16,6 +16,6 @@ define_record3! {
         b"DATA", Data, ValueWeight;
         b"CVPA", Components, Vec<(FormId, u32)>; // (Component, Count)
         b"FIMD", FeaturedItemMessage, LocalizedString; // TODO: confirm type
-        b"CDIX", ComponentDisplayIndices, u32;
+        b"CDIX", ComponentDisplayIndices, Vec<u8>;
     ]
 }

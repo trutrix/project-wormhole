@@ -9,7 +9,7 @@ define_record3! {
         Description;
         b"ANAM", Abbreviation, ESMString; // String?
         b"NAM0", DefaultValue, f32; // TODO: Verify type
-        b"NAM1", Type, u8; // TODO: Verify type
+        b"NAM1", Type, u32;
         b"AVFL", Flags, u32; // Bitfield?
     ]
 }

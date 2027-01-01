@@ -6,7 +6,7 @@ define_record3! {
     "fields": [
         EditorId;
         ObjectBounds;
-        b"COED", ExtraData, EmptyParser; // TODO: Size 12, may require special parsing
+        b"COED", ExtraData, LeveledEntryOwner;
         b"LVLM", MaxCount, u8;
         b"LVLD", ChanceNone, u8;
         b"LVLF", Flags, u8;
@@ -15,7 +15,7 @@ define_record3! {
         b"ONAM", OverrideName, LocalizedString;
 
         b"LVSG", EpicLootChance, FormId; // GLOB
-        b"LVLO", BaseData, EmptyParser; // TODO: 12 bytes - 4 values
+        b"LVLO", BaseData, LeveledEntry;
         b"LLKC", KeywordChances, Vec<(FormId, u32)>; // TODO: verify
         b"LVLG", UseGlobal, FormId;
     ]
